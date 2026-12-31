@@ -10,6 +10,17 @@ function loadApi() {
   });
 }
 
+// 입장할 때 한 번 눌린 재생기를 계속 써야 휴대폰에서 소리가 나온다. 하나는 다음 영상을 미리 받아 둔다.
+const files = [0, 1].map(() => Object.assign(document.createElement('video'), { playsInline: true, preload: 'auto' }));
+const load = (el, src) => { if (el.dataset.src !== src) { el.dataset.src = src; el.src = src; } };
+function silence() {
+  const n = 800, d = new DataView(new ArrayBuffer(44 + n)), w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) d.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([d], { type: 'audio/wav' }));
+}
+
 export function player(box, soundBtn, now) {
   let v = null, key = null, yt = null, ready = false, media = null, stuck = 0, forced = false, gen = 0;
   const target = () => Math.max(0, v.pos + (v.playing ? (now() - v.at) / 1000 : 0));
@@ -28,14 +39,16 @@ export function player(box, soundBtn, now) {
   function drop() {
     gen++; ready = false; forced = false; stuck = 0;
     try { yt?.destroy(); } catch {}
+    media?.pause();
     yt = media = null; box.replaceChildren(); soundBtn.hidden = true;
   }
   async function build() {
     drop();
     const my = gen, cur = v;
     if (cur.kind === 'file') {
-      media = document.createElement('video');
-      Object.assign(media, { src: cur.src, playsInline: true, preload: 'auto', controls: false });
+      media = files[1].dataset.src === cur.src ? files[1] : files[0];
+      load(media, cur.src);
+      media.muted = false; media.currentTime = target();
       box.append(media);
       return void sync();
     }
@@ -78,7 +91,8 @@ export function player(box, soundBtn, now) {
   setInterval(sync, 1000);
 
   return {
-    warm: () => { loadApi().catch(() => {}); },
+    warm: () => { loadApi().catch(() => {}); const quiet = silence(); for (const f of files) if (!f.dataset.src) { f.src = quiet; f.play().catch(() => {}); } },
+    next: (src) => { if (src && media !== files[1]) load(files[1], src); },
     time: () => ({ t: get.time(), d: get.dur() }),
     set(next) {
       v = next;

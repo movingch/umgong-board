@@ -70,8 +70,13 @@ export function init(pass, now) {
     add.disabled = false;
   }, 'go');
   const items = h('ul');
+  const afterB = (v) => {
+    const on = s.after?.src === v.src, b = btn('카운트다운 뒤 자동 상영', () => act('after', { after: on ? null : v }, on ? '자동 상영을 껐어요.' : '카운트다운이 끝나면 이 영상이 이어서 나와요.'));
+    b.setAttribute('aria-pressed', on);
+    return b;
+  };
   const pp = btn('일시정지', () => send(!s.video.playing, videoTime().t));
-  const send = (playing, pos) => act('transport', { playing, pos });
+  const send = (playing, pos) => s.auto ? act('after', { video: s.video, playing, pos }) : act('transport', { playing, pos });
   const jump = (d) => send(s.video.playing, Math.max(0, videoTime().t + d));
   const bar = h('input', { type: 'range', min: 0, step: 1 }); bar.setAttribute('aria-label', '재생 위치');
   const clock = h('span', { className: 'hint num' });
@@ -155,6 +160,7 @@ export function init(pass, now) {
       items.replaceChildren(...s.list.map((v, i) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
         h('span', { textContent: v.title + (v.live ? ' (실시간)' : '') }),
         btn('모두에게 틀기', () => act('play', { video: v }), 'go'),
+        ...(v.dur ? [afterB(v)] : []),
         btn('빼기', () => act('list', { list: s.list.filter((_, j) => j !== i) })))));
     },
     draw(t) {

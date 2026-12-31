@@ -133,3 +133,21 @@ begin
 end $$;
 revoke all on function public.ny_deck(text, jsonb) from public;
 grant execute on function public.ny_deck(text, jsonb) to anon;
+
+-- 카운트다운이 끝나면 이어서 틀 영상(after)을 정하거나, 이어 틀던 영상을 운영자 조작으로 넘겨받는다.
+create or replace function public.ny_after(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r jsonb; s jsonb; t bigint := ny.ms(clock_timestamp());
+begin
+  r := public.ny_host(p_pass, 'auth');
+  if r ? 'error' then return r; end if;
+  if p ? 'after' then
+    update ny.room set updated_at = now(), state = state || jsonb_build_object('after', p->'after') where id = 1 returning state into s;
+  else
+    update ny.room set updated_at = now(), state = state || jsonb_build_object('count', null, 'scene', 'video', 'video',
+      (p->'video') || jsonb_build_object('playing', (p->>'playing')::boolean, 'pos', greatest(0, (p->>'pos')::numeric), 'at', t))
+    where id = 1 returning state into s;
+  end if;
+  return jsonb_build_object('ok', true, 'state', s);
+end $$;
+revoke all on function public.ny_after(text, jsonb) from public;
+grant execute on function public.ny_after(text, jsonb) to anon;
