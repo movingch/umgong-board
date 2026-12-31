@@ -50,6 +50,12 @@ button { cursor: pointer; border: 0; touch-action: manipulation; }
 @keyframes turn { from { opacity: 0; translate: 0 18px; } }
 #video { padding: 0; background: #000; }
 #app.upright #stage { aspect-ratio: auto; height: 62dvh; }
+#caption { position: absolute; inset: auto 0 0; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--night); font: 700 clamp(16px, 2.6cqw, 24px) var(--display); }
+#caption b { color: #ffa07c; font-size: 1.4em; }
+#caption span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app.clip #video { bottom: 52px; }
+#app.clip #stage { aspect-ratio: auto; height: calc(56.25vw + 52px); }
+#app.clip #sound { bottom: 72px; }
 #video iframe, #video video { width: 100%; height: 100%; border: 0; object-fit: contain; }
 #sound { position: absolute; left: 50%; bottom: 14%; translate: -50%; background: var(--sun); color: #1b0a02; font-weight: 700; padding: 12px 24px; border-radius: 99px; z-index: 3; }
 #count { background: rgb(11 16 48 / .62); z-index: 4; }
@@ -152,13 +158,13 @@ button:disabled { opacity: .45; cursor: default; }
 @media (min-width: 900px), (orientation: landscape) and (max-height: 500px) {
   #app { grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(280px, 28vw, 400px); }
   #left { height: 100%; min-height: 0; }
-  #stage, #app.tall #stage, #app.upright #stage { height: 100%; aspect-ratio: auto; }
+  #stage, #app.tall #stage, #app.upright #stage, #app.clip #stage { height: 100%; aspect-ratio: auto; }
   .big { font-size: clamp(48px, 9vw, 150px); }
   #happy .big { font-size: clamp(80px, 19vw, 320px); }
   #app.tall #count-num { font-size: min(34vw, 66dvh); }
   #count-num.long { font-size: min(28vw, 55dvh) !important; }
   .host-mode #left { overflow-y: auto; }
-  .host-mode #stage, .host-mode #app.tall #stage, .host-mode #app.upright #stage { height: auto; aspect-ratio: 16 / 9; max-height: 52dvh; }
+  .host-mode #stage, .host-mode #app.tall #stage, .host-mode #app.upright #stage, .host-mode #app.clip #stage { height: auto; aspect-ratio: 16 / 9; max-height: 52dvh; }
   .host-mode #app.tall #count-num, .host-mode #count-num.long { font-size: 34dvh !important; }
   .host-mode #happy .big { font-size: 24dvh; }
   .host-mode #panel { grid-template-columns: 1fr 1fr; align-items: start; padding: 20px; }

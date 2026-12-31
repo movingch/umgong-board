@@ -21,47 +21,62 @@ function silence() {
   return URL.createObjectURL(new Blob([d], { type: 'audio/wav' }));
 }
 
-export function player(box, soundBtn, now) {
-  let v = null, key = null, yt = null, ready = false, media = null, stuck = 0, forced = false, gen = 0;
-  const target = () => Math.max(0, v.pos + (v.playing ? (now() - v.at) / 1000 : 0));
-  const el = () => media || (ready ? yt : null);
+export function player(box, soundBtn, now, onFail) {
+  // yt는 한 번 만들면 계속 쓴다. 새로 만들면 휴대폰에서 켜 둔 소리가 다시 꺼지기 때문이다.
+  let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false;
+  const src = () => alt < 0 ? v.src : v.alts[alt].id;
+  const shift = () => alt < 0 || !v.alts ? 0 : v.alts[alt].start - v.start;
+  const target = () => Math.max(0, v.pos + shift() + (v.playing ? Math.max(0, now() - v.at) / 1000 : 0));
+  const el = () => v && (v.kind === 'file' ? media : ready ? yt : null);
+  const st = () => ready ? yt.getPlayerState?.() : -1;
   const get = {
     time: () => media ? media.currentTime : ready ? yt.getCurrentTime?.() || 0 : 0,
     dur: () => media ? media.duration || 0 : ready ? yt.getDuration?.() || 0 : 0,
-    playing: () => media ? !media.paused : ready && [1, 3].includes(yt.getPlayerState?.()),
+    playing: () => media ? !media.paused : [1, 3].includes(st()),
     muted: () => media ? media.muted : ready && !!yt.isMuted?.(),
   };
-  const seek = (t) => media ? (media.currentTime = t) : yt.seekTo(t, true);
+  const seek = (t) => { sought = Date.now(); media ? (media.currentTime = t) : yt.seekTo(t, true); };
   const play = () => media ? media.play().catch(() => {}) : yt.playVideo();
   const pause = () => media ? media.pause() : yt.pauseVideo();
   const mute = (on) => media ? (media.muted = on) : on ? yt.mute() : yt.unMute();
 
-  function drop() {
-    gen++; ready = false; forced = false; stuck = 0;
-    try { yt?.destroy(); } catch {}
-    media?.pause();
-    yt = media = null; box.replaceChildren(); soundBtn.hidden = true;
+  function rest() {
+    media?.pause(); media?.remove(); media = null;
+    if (ready) try { yt.pauseVideo(); } catch {}
+    if (frame) frame.hidden = true;
+    stuck = 0; forced = false; soundBtn.hidden = true;
+  }
+  function cue() {
+    frame.hidden = false; stuck = 0; forced = false; sought = Date.now();
+    const at = { videoId: src(), startSeconds: v.live ? 0 : target() };
+    v.playing ? yt.loadVideoById(at) : yt.cueVideoById(at);
+  }
+  function failed(code) {
+    if (!v || v.kind !== 'yt') return;
+    if (v.alts && alt + 1 < v.alts.length) { alt++; if (ready) cue(); return; }
+    if (v.alts) return onFail(v.src);
+    window.dispatchEvent(new CustomEvent('video-error', { detail: code }));
   }
   async function build() {
-    drop();
-    const my = gen, cur = v;
-    if (cur.kind === 'file') {
-      media = files[1].dataset.src === cur.src ? files[1] : files[0];
-      load(media, cur.src);
+    rest(); alt = -1;
+    if (v.kind === 'file') {
+      media = files[1].dataset.src === v.src ? files[1] : files[0];
+      load(media, v.src);
       media.muted = false; media.currentTime = target();
       box.append(media);
       return void sync();
     }
+    if (ready) return cue();
+    if (making) return;
+    making = true;
     const YT = await loadApi().catch(() => null);
-    if (my !== gen) return;
-    if (!YT) { key = null; return; }           // 다음 확인 때 다시 시도
+    if (!YT) { making = false; if (v?.alts) onFail(v.src); key = null; return; }   // 다음 확인 때 다시 시도
     const spot = document.createElement('div'); box.append(spot);
     yt = new YT.Player(spot, {
-      videoId: cur.src, width: '100%', height: '100%',
-      playerVars: { autoplay: cur.playing ? 1 : 0, playsinline: 1, rel: 0, controls: 1, disablekb: 1, fs: 0, start: cur.live ? 0 : Math.floor(target()) },
+      width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 1, disablekb: 1, fs: 0 },
       events: {
-        onReady: () => { if (my === gen) { ready = true; sync(); } },
-        onError: (e) => { if (my === gen) window.dispatchEvent(new CustomEvent('video-error', { detail: e.data })); },
+        onReady: () => { ready = true; frame = yt.getIframe(); frame.hidden = true; if (v?.kind === 'yt') cue(); },
+        onError: (e) => failed(e.data),
       },
     });
   }
@@ -79,25 +94,26 @@ export function player(box, soundBtn, now) {
     if (!v.live && now() < v.at) return;
     if (get.playing()) {
       stuck = 0;
-      if (!v.live && Math.abs(get.time() - t) > 2.5) seek(t);
+      // 느린 인터넷에서 계속 되감기지 않도록 4초에 한 번만 맞춘다
+      if (!v.live && (media || st() === 1) && Math.abs(get.time() - t) > 2.5 && Date.now() - sought > 4000) seek(t);
     } else {
       play();
       // 휴대폰이 소리 나는 자동 재생을 막으면, 소리를 끄고 틀어 준다
       if (++stuck >= 3 && !forced) { forced = true; mute(true); play(); }
     }
-    soundBtn.hidden = !(forced && (get.muted() || !get.playing()));
+    soundBtn.hidden = !(get.muted() || (forced && !get.playing()));
   }
   soundBtn.onclick = () => { mute(false); play(); soundBtn.hidden = true; };
   setInterval(sync, 1000);
 
   return {
     warm: () => { loadApi().catch(() => {}); const quiet = silence(); for (const f of files) if (!f.dataset.src) { f.src = quiet; f.play().catch(() => {}); } },
-    next: (src) => { if (src && media !== files[1]) load(files[1], src); },
+    next: (s) => { if (s && media !== files[1]) load(files[1], s); },
     time: () => ({ t: get.time(), d: get.dur() }),
-    set(next) {
-      v = next;
-      if (!v) { if (key) { key = null; drop(); } return; }
-      if (key !== v.n) { key = v.n; build(); } else sync();
+    set(to) {
+      v = to;
+      if (!v) { if (key) { key = null; rest(); } return; }
+      if (key !== v.n) { key = v.n; build(); } else { sought = 0; sync(); }
     },
   };
 }

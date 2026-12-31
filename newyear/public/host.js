@@ -1,3 +1,4 @@
+import { startOf, elapsed } from './show.js';
 import { post, apply, holdFeed, videoTime } from './app.js';
 
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -88,8 +89,11 @@ export function init(pass, now) {
   controls.style.marginTop = '12px';
 
   /* 10대 뉴스 */
-  const go = (card) => act('deck', { card });
-  const prev = btn('이전', () => go(s.card - 1)), next = btn('다음', () => go(s.scene === 'deck' ? s.card + 1 : 0), 'go');
+  const show = (off, playing = true) => act('show', { off, playing });
+  const go = (card) => s.showing ? show(startOf(s.deck, Math.max(0, card)), s.show.playing) : act('deck', { card });
+  const run = btn('10대 뉴스 상영', () => show(0), 'hot');
+  const hold = btn('멈춤', () => show(elapsed(s.show, now()), !s.show.playing));
+  const prev = btn('이전', () => go(s.card - 1)), next = btn('다음', () => go(s.card + 1), 'go');
   const cover = btn('표지부터 시작', () => go(-1), 'go');
   const off = btn('뉴스 내리기', () => act('scene', { scene: 'wait' }));
   const dinfo = h('p', { className: 'hint' }), dlist = h('ul');
@@ -102,14 +106,16 @@ export function init(pass, now) {
       row(btn('고친 문구 저장', () => act('deck', { deck: { ...s.deck, items: f.map((x) => ({ ...x.it, title: x.title.value.trim(), body: x.body.value.trim() })) } }, '저장했어요.'), 'go')));
     edits.lastChild.style.marginTop = '10px';
   };
-  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), row(cover, prev, next, off), dinfo, dlist, editor);
+  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), row(run, cover, prev, hold, next, off), dinfo, dlist, editor);
   let deckKey = '';
   function drawNews() {
     news.hidden = !s.deck;
     if (!s.deck) return;
-    const on = s.scene === 'deck', n = s.deck.items.length;
+    const on = s.scene === 'deck' || !!s.showing, n = s.deck.items.length;
+    const clips = s.deck.items.some((it) => it.clip);
+    run.hidden = !clips || on || s.showing; hold.hidden = !s.showing; hold.textContent = s.show?.playing ? '멈춤' : '이어서 상영';
     cover.hidden = on; prev.hidden = off.hidden = next.hidden = !on;
-    prev.disabled = s.card < 0; next.disabled = s.card >= n - 1;
+    prev.disabled = s.card < (s.showing ? 1 : 0); next.disabled = s.card >= n - 1;
     const after = s.deck.items[on ? s.card + 1 : 0];
     dinfo.textContent = after ? `다음 화면: ${after.no}번 ${after.title}` : '마지막 뉴스예요.';
     const key = JSON.stringify([s.deck, on && s.card]);
@@ -154,7 +160,7 @@ export function init(pass, now) {
       s = next;
       lock.textContent = s.chatOpen ? '채팅 잠그기' : '채팅 열기';
       waitB.setAttribute('aria-pressed', s.scene === 'wait'); happyB.setAttribute('aria-pressed', s.scene === 'happy'); textB.setAttribute('aria-pressed', s.scene === 'notice');
-      controls.hidden = !s.video;
+      controls.hidden = !s.video || !!s.showing;
       if (s.video) { pp.textContent = s.video.playing ? '일시정지' : '이어서 재생'; seekRow.hidden = back.hidden = fwd.hidden = !!s.video.live; }
       drawNews();
       items.replaceChildren(...s.list.map((v, i) => h('li', { className: s.video?.src === v.src ? 'on' : '' },

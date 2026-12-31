@@ -1,5 +1,6 @@
 import { player } from './player.js';
 import { fireworks, tick, chord, unlock } from './fx.js';
+import { showView } from './show.js';
 import { STICKERS, EMOJI, sticker } from './stickers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -143,17 +144,17 @@ face.onclick = () => openTray(tray.hidden);
 $('body').addEventListener('focus', () => openTray(false));
 
 /* 무대 */
-const stagePlayer = player($('video'), $('sound'), now);
+const stagePlayer = player($('video'), $('sound'), now, (id) => { failed.add(id); draw(); });
 let lastN = null, partyFor = null;
 const pad = (n) => String(n).padStart(2, '0');
 
 /* 카운트다운이 끝나고 잠시 축하한 뒤, 정해 둔 영상을 모든 화면이 스스로 이어 튼다 */
 const CHEER = 4000;
+const failed = new Set();
 function view(t) {
   const c = state.count, a = state.after;
-  if (!c) return state;
+  if (!c || t < c.start + c.seconds * 1000) return state.scene === 'show' && state.deck ? showView(state, t, failed) : state;
   const end = c.start + c.seconds * 1000, at = end + CHEER;
-  if (t < end) return state;
   // 0시에는 앞서 틀던 영상의 소리도 멈춘다
   if (!a || t < at || t >= at + a.dur * 1000) return { ...state, scene: 'happy', video: null };
   return { ...state, scene: 'video', auto: true, video: { ...a, n: 'after' + c.start, playing: true, pos: 0, at } };
@@ -162,9 +163,13 @@ let shownVideo;
 function draw() {
   if (!state) return;
   const t = now(), c = state.count, s = view(t);
-  const vkey = JSON.stringify(s.scene === 'video' ? s.video : null);
+  const vkey = JSON.stringify([s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended]]);
   if (vkey !== shownVideo) {
     shownVideo = vkey;
+    drawDeck(s);
+    $('app').classList.toggle('clip', !!s.clip);
+    $('caption').hidden = !s.clip;
+    if (s.clip) { $('caption').children[0].textContent = s.clip.no; $('caption').children[1].textContent = s.clip.title; }
     stagePlayer.set(s.scene === 'video' ? s.video : null);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
     host?.state(s);
@@ -179,14 +184,14 @@ function draw() {
   const happy = (phase === 'done' && !s.auto) || (state.scene === 'happy' && !phase);
   const key = c?.start;
 
-  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || state.scene === 'deck');
+  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || s.scene === 'deck');
   $('count').hidden = phase !== 'ready' && phase !== 'count';
   $('count-ready').hidden = phase !== 'ready';
   $('happy').hidden = !happy;
   $('wait').hidden = happy || !!phase || s.scene !== 'wait';
   $('notice').hidden = happy || phase === 'ready' || phase === 'count' || s.scene !== 'notice';
   $('notice-text').textContent = state.notice;
-  $('deck').hidden = happy || phase === 'ready' || phase === 'count' || state.scene !== 'deck' || !!s.auto;
+  $('deck').hidden = happy || phase === 'ready' || phase === 'count' || s.scene !== 'deck';
   $('video').hidden = happy || s.scene !== 'video';
 
   if (n !== lastN) {
@@ -240,7 +245,7 @@ export function apply(s) {
   $('body').placeholder = closed ? '지금은 채팅이 잠시 닫혀 있어요' : '메시지를 입력하세요';
   $('quick').hidden = closed;
   stagePlayer.next(s.after?.src);
-  drawDeck(s);
+  drawDeck(view(now()));
   host?.state(view(now()));
   draw();
 }

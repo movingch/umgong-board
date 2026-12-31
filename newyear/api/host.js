@@ -2,6 +2,7 @@ import { rpc, handler } from './_db.js';
 
 export default handler(async ({ pass, action, data }) => {
   const p_pass = String(pass || '');
+  if (action === 'show') return rpc('ny_show', { p_pass, p: data || {} });
   if (action === 'after') return rpc('ny_after', { p_pass, p: data || {} });
   if (action === 'deck') return rpc('ny_deck', { p_pass, p: data || {} });
   if (action !== 'lookup') return rpc('ny_host', { p_pass, p_action: String(action || ''), p: data || {} });

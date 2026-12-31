@@ -151,3 +151,17 @@ begin
 end $$;
 revoke all on function public.ny_after(text, jsonb) from public;
 grant execute on function public.ny_after(text, jsonb) to anon;
+
+-- 10대 뉴스 상영: 카드와 클립이 이어지는 시간표에서 지금 몇 초 지점(off)인지만 저장한다.
+create or replace function public.ny_show(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r jsonb; s jsonb;
+begin
+  r := public.ny_host(p_pass, 'scene', '{"scene":"show"}');
+  if r ? 'error' then return r; end if;
+  update ny.room set updated_at = now(), state = state || jsonb_build_object('show', jsonb_build_object(
+    'off', greatest(0, (p->>'off')::numeric), 'playing', (p->>'playing')::boolean, 'at', ny.ms(clock_timestamp())))
+  where id = 1 returning state into s;
+  return jsonb_build_object('ok', true, 'state', s);
+end $$;
+revoke all on function public.ny_show(text, jsonb) from public;
+grant execute on function public.ny_show(text, jsonb) to anon;
