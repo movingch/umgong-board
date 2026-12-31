@@ -79,19 +79,46 @@ let drum = null;
 export function rush(left) {
   const ac = audio();
   if (!ac) return false;
-  grab(TEN);
+  grab(TEN); hits(ac, left);
   const buf = got.get(TEN);
   if (left === null || left > SPAN + .4) { drum = end(ac, drum, .3); return false; }
   if (!buf || ac.state !== 'running') return false;
   const zero = ac.currentTime + left;                                         // 이 소리 시계로 0이 되는 때
   if (drum && Math.abs(drum.zero - zero) > .15) drum = end(ac, drum, .1);     // 시계가 다시 맞춰졌으면 음악도 맞춘다
   if (!drum) {
-    const src = ac.createBufferSource(), gain = ac.createGain(), from = Math.max(0, SPAN - left);
+    const src = ac.createBufferSource(), gain = ac.createGain(), dip = ac.createGain(), from = Math.max(0, SPAN - left);
     if (from >= buf.duration) return true;
     src.buffer = buf; gain.gain.value = .9;
-    src.connect(gain).connect(ac.destination); src.start(Math.max(ac.currentTime, zero - SPAN), from);
+    // 쿵 하는 순간에는 음악을 잠깐 낮춰 묻히지 않게 한다
+    for (let n = 5; n; n--) if (left > n + .05) { dip.gain.setValueAtTime(1, zero - n - .03); dip.gain.linearRampToValueAtTime(.4, zero - n); dip.gain.setTargetAtTime(1, zero - n + .16, .12); }
+    src.connect(dip).connect(gain).connect(out(ac)); src.start(Math.max(ac.currentTime, zero - SPAN), from);
     drum = { src, gain, goal: .9, zero };
   }
   return true;
+}
+// 음악과 효과음이 겹쳐도 소리가 찢어지지 않게 한다
+let limit = null;
+function out(ac) {
+  if (!limit) { limit = ac.createDynamicsCompressor(); limit.threshold.value = -5; limit.ratio.value = 16; limit.knee.value = 4; limit.attack.value = .002; limit.release.value = .12; limit.connect(ac.destination); }
+  return limit;
+}
+/* 5, 4, 3, 2, 1에는 쿵, 0에는 와~ 하는 함성. 소리 시계에 미리 걸어 두어 숫자와 어긋나지 않는다 */
+const HIT = '/media/count-hit.mp3', CROWD = '/media/count-cheer.mp3';
+let kit = null;
+function hits(ac, left) {
+  grab(HIT); grab(CROWD);
+  const t = ac.currentTime, zero = t + left;
+  // 취소하거나 시계가 바뀌면 아직 울리지 않은 것을 거둔다. 0이 지난 뒤의 함성은 그대로 둔다
+  if (kit && (left === null ? t < kit.zero - .2 : Math.abs(kit.zero - zero) > .15)) { for (const x of kit.on.values()) if (x.at > t) x.src.stop(); kit = null; }
+  if (left === null || left > SPAN || ac.state !== 'running') return;
+  kit ||= { zero, on: new Map() };
+  for (let n = 5; n >= 0; n--) {
+    const buf = got.get(n ? HIT : CROWD), at = kit.zero - n;
+    if (!buf || kit.on.has(n) || at < t) continue;
+    const src = ac.createBufferSource(), gain = ac.createGain();
+    src.buffer = buf; gain.gain.value = n ? 1.05 - n * .04 : .85;
+    src.connect(gain).connect(out(ac)); src.start(at);
+    kit.on.set(n, { src, at });
+  }
 }
 export const soundState = () => ({ drum: drum && +drum.zero.toFixed(3), band: band?.goal.toFixed(3) ?? 'off', talk: !!talk, files: [...got.values()].filter(Boolean).length });

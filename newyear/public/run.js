@@ -14,6 +14,13 @@ export const planOf = (s) => s.plan || basic(s);
 export const fileOf = (s, it) => s.list.find((v) => v.src === it.src);
 export const nameOf = (s, it) => it.kind === 'news' ? '10대 뉴스' : it.kind === 'count' ? '카운트다운' : it.kind === 'file' ? fileOf(s, it)?.title || '없어진 영상' : it.name;
 export const lenOf = (s, it) => it.kind === 'news' ? s.deck ? total(s.deck) : 0 : it.kind === 'count' ? s.count?.seconds || 10 : it.kind === 'file' ? fileOf(s, it)?.dur || 0 : it.sec;
+/** 순서들을 차례로 이어 트는 데 걸리는 시간 (ms) */
+export const lead = (s, l) => l.reduce((n, x) => { const d = lenOf(s, x) * 1000; return n + (d && d + GAP); }, 0);
+/** 전체 시작 시각. 카운트다운 앞 간격(plan.gap, 초)을 정해 두었으면 0시에서 거꾸로 셈한다 */
+export function startOf(s) {
+  const { items, start, gap } = planOf(s), k = items.findIndex((x) => x.kind === 'count');
+  return gap === undefined || k < 0 ? start : NEW_YEAR - (lenOf(s, items[k]) + gap) * 1000 - lead(s, items.slice(0, k));
+}
 const endOf = (c) => c.start + c.seconds * 1000;
 
 /** 전체 플레이의 지금 위치. { x, i, e(초), a(그 순서가 시작된 시각), playing } 또는 { hold: 카운트다운을 기다림 } 또는 { end: 다 끝남 } */

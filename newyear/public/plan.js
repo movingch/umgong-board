@@ -1,6 +1,6 @@
 // 운영자 타임라인: 순서를 넣고 빼고 옮기며, 몇 시에 시작해 얼마나 걸리는지 보여 준다. 다음 순서로 넘기는 것은 운영자가 한다.
 import { elapsed, total } from './show.js';
-import { NEW_YEAR, CHEER, GAP, planOf, fileOf, nameOf, lenOf, runAt } from './run.js';
+import { NEW_YEAR, CHEER, GAP, planOf, startOf, lead, fileOf, nameOf, lenOf, runAt } from './run.js';
 
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const btn = (textContent, onclick, className = '') => h('button', { type: 'button', textContent, onclick, className });
@@ -11,7 +11,7 @@ const said = (s) => { s = Math.round(Math.abs(s)); const H = Math.floor(s / 3600
 
 /** 순서마다 시작 시각(at), 길이(dur), 상태(done·on·wait)와 카운트다운까지 남는 시간(spare, 초)을 셈한다. */
 export function schedule(s, t, videoAt) {
-  const { items, start, now, at, began = {} } = planOf(s), early = start - 3600e3, c = s.count, sec = c?.seconds || 10;
+  const { items, now, at, began = {} } = planOf(s), start = startOf(s), early = start - 3600e3, c = s.count, sec = c?.seconds || 10;
   const zero = c && t < c.start + (sec + 3600) * 1000 ? c.start : NEW_YEAR - sec * 1000, k = items.findIndex((x) => x.kind === 'count');
   const w = s.run && runAt(s, t);
   const run = w ? (k >= 0 && t >= zero && t < zero + sec * 1000 ? k : w.x ? w.i : -1) : items.findIndex((x) => x.kind === 'count' ? t >= zero && t < zero + sec * 1000 : t >= zero && t < zero + sec * 1000 ? false
@@ -20,20 +20,20 @@ export function schedule(s, t, videoAt) {
   let mark = w ? (w.x ? w.i : w.i - 1) : Math.max(run, at >= early ? items.findIndex((x) => x.id === now) : -1); if (k >= 0 && t >= zero + sec * 1000 && !(w && w.x && w.i < k)) mark = Math.max(mark, k);
   let clock = start, spare = null;
   const out = items.map((x, i) => {
-    const dur = lenOf(s, x);
+    const dur = lenOf(s, x), step = dur && dur * 1000 + GAP;
     if (x.kind === 'count') { spare = (zero - Math.max(clock, mark < i ? t : 0)) / 1000; clock = zero + sec * 1000 + CHEER; return { x, dur, at: zero, state: i === run ? 'on' : t >= zero + sec * 1000 ? 'done' : 'wait', gone: Math.max(0, (t - zero) / 1000) }; }
     if (i === run) {
       const gone = w ? w.e : x.kind === 'news' ? elapsed(s.show, t) : x.kind === 'file' ? videoAt : (t - at) / 1000, a = t - gone * 1000;
-      clock = Math.max(t, a + dur * 1000);
+      clock = Math.max(t, a + step);
       return { x, dur, at: a, state: 'on', gone };
     }
     if (w && !w.cheer && !(w.hold && s.run.id === items[w.i].id) && i < w.i && !(i < k && w.i > k)) {   // 전체 플레이가 지나온 순서는 지금 위치에서 거꾸로 셈한다
       let a = w.a; for (let j = w.i - 1; j >= i; j--) a -= items[j].kind === 'count' ? 0 : lenOf(s, items[j]) * 1000 + GAP;
       return { x, dur, at: a, state: 'done', gone: dur };
     }
-    if (i <= mark) { const a = clock; clock += dur * 1000; return { x, dur, at: began[x.id] >= early ? began[x.id] : a, state: 'done', gone: dur }; }
+    if (i <= mark) { const a = clock; clock += step; return { x, dur, at: began[x.id] >= early ? began[x.id] : a, state: 'done', gone: dur }; }
     clock = Math.max(clock, t);   // 늦어지면 남은 순서가 함께 밀린다
-    const a = clock; clock += dur * 1000;
+    const a = clock; clock += step;
     return { x, dur, at: a, state: 'wait', gone: 0 };
   });
   return { out, spare: k < 0 || t >= zero ? null : spare, end: clock };
@@ -96,18 +96,17 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
 
   /* 가상 시뮬레이션: 이 화면의 시계만 돌려 본다. 참여자에게는 아무것도 보내지 않는다 */
   const zeroAt = () => s.count ? s.count.start : NEW_YEAR - countLen() * 1000;
-  const lead = (l) => l.reduce((n, x) => n + lenOf(s, x) * 1000 + GAP, 0);
-  const firstAt = () => Math.min(planOf(s).start, zeroAt() - lead(items().slice(0, Math.max(0, countAt()))) - 10e3);
+  const firstAt = () => Math.min(startOf(s), zeroAt() - lead(s, items().slice(0, Math.max(0, countAt()))) - 10e3);
   async function simTo(i, off, wait) {
-    const l = items(), k = countAt(), x = l[i], zero = zeroAt(), pre = firstAt() + lead(l.slice(0, k < 0 ? i : Math.min(i, k)));
+    const l = items(), k = countAt(), x = l[i], zero = zeroAt(), pre = firstAt() + lead(s, l.slice(0, k < 0 ? i : Math.min(i, k)));
     const t = x.kind === 'count' ? wait === undefined ? zero + off * 1000 : pre + (zero - pre) * wait
-      : k >= 0 && i > k ? s.count.start + s.count.seconds * 1000 + CHEER + lead(l.slice(k + 1, i)) + off * 1000 : pre + off * 1000;
+      : k >= 0 && i > k ? s.count.start + s.count.seconds * 1000 + CHEER + lead(s, l.slice(k + 1, i)) + off * 1000 : pre + off * 1000;
     rehearsal.turn(t); await seek(x.id, x.kind === 'count' ? 0 : off, true, t);
   }
   async function simulate() {
     if (rehearsal.on()) return simEnd();
     const real = now();
-    if (real > planOf(s).start - 60e3 && real < NEW_YEAR + 1800e3) return toast('본 순서가 곧 시작되거나 진행 중이라 시뮬레이션을 열 수 없어요.');
+    if (real > startOf(s) - 60e3 && real < NEW_YEAR + 1800e3) return toast('본 순서가 곧 시작되거나 진행 중이라 시뮬레이션을 열 수 없어요.');
     if (!items().length) return toast('순서를 먼저 넣어 주세요.');
     before = JSON.stringify(items()); cursor = null;
     rehearsal.start(firstAt());
@@ -138,8 +137,23 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
   const begin = h('input', { type: 'time', onchange: () => {
     if (!begin.value) return;
     const day = +begin.value.slice(0, 2) >= 12 ? '2026-12-31' : '2027-01-01';
-    edit((_, p) => { p.start = Date.parse(`${day}T${begin.value}:00+09:00`); delete p.now; delete p.at; delete p.began; }, '시작 시각을 바꿨어요.');
+    edit((_, p) => { p.start = Date.parse(`${day}T${begin.value}:00+09:00`); again(p); delete p.gap; }, '시작 시각을 바꿨어요.');
   } });
+  // 카운트다운 앞 간격을 정하면 시작 시각은 저절로 셈한다. 영상이 끝까지 나오도록 적어도 10초는 둔다
+  const again = (p) => { delete p.now; delete p.at; delete p.began; };
+  const part = (max, name) => { const e = h('input', { type: 'number', min: 0, max, inputMode: 'numeric', onfocus: () => e.select(), onkeydown: (k) => { if (k.key === 'Enter') e.blur(); } }); e.setAttribute('aria-label', `카운트다운 앞 간격 ${name}`); return e; };
+  const gapMin = part(60, '분'), gapSec = part(59, '초');
+  let typed = 0;
+  // 분을 고치고 초로 넘어가는 동안에는 기다렸다가, 다 적었을 때 저장한다
+  function setGap(left) {
+    clearTimeout(typed); typed = 0;
+    const num = (e, max) => Math.max(0, Math.min(max, Math.round(+e.value) || 0)), v = Math.max(10, num(gapMin, 60) * 60 + num(gapSec, 59));
+    if (left) { gapMin.value = Math.floor(v / 60); gapSec.value = v % 60; }
+    if (planOf(s).gap !== v) edit((_, p) => { p.gap = v; p.start = startOf({ ...s, plan: p }); again(p); }, '간격에 맞춰 시작 시각을 정했어요.');
+  }
+  const gapRow = h('div', { className: 'row hint gaprow' }, h('span', { textContent: '카운트다운 앞 간격' }), gapMin, '분', gapSec, '초');
+  gapRow.oninput = () => { clearTimeout(typed); typed = setTimeout(setGap, 1500); };
+  gapRow.addEventListener('focusout', (e) => { if (typed && !gapRow.contains(e.relatedTarget)) setGap(true); });
   const all = btn('▶ 전체 플레이', toggle, 'hot all'), sim = btn('가상 시뮬레이션', simulate, 'sim'), skip = btn('다음 순서 5초 전으로', nearNext), info = h('p', { className: 'where num' });
   const note = h('p', { className: 'simnote num', hidden: true });
   const spare = h('p', { className: 'spare' }), adds = h('div', { className: 'row' }), tools = h('div', { className: 'row ptools' });
@@ -237,7 +251,6 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
       ...s.list.filter((v) => v.dur && !has(v.src)).map((v) => ({ id: v.src, kind: 'file', src: v.src })),
       ...(has('count') ? [] : [{ id: 'count', kind: 'count' }])];
     adds.replaceChildren(...left.map((x) => btn(`+ ${nameOf(s, x)} (${mmss(lenOf(s, x))})`, () => x.kind === 'count' ? edit((l) => l.push(x)) : put(x))));
-    if (document.activeElement !== begin) begin.value = clockOf(plan.start).slice(0, 5);
   }
   /* 고른 순서에 할 수 있는 일 */
   function buildTools(plan, i) {
@@ -278,11 +291,20 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
       q.len.textContent = on ? `${mmss(Math.min(r.gone, 5999))} / ${mmss(r.dur)}` : mmss(r.dur);
       q.block.style.flexGrow = Math.max(r.dur, 1); q.fill.style.width = `${Math.min(100, r.dur ? 100 * r.gone / r.dur : 0)}%`;
     });
+    const from = startOf(s), k0 = countAt(), auto = plan.gap !== undefined && k0 >= 0, idle = document.activeElement;
+    if (idle !== begin) begin.value = clockOf(from).slice(0, 5);
+    gapRow.hidden = k0 < 0;
+    if (idle !== gapMin && idle !== gapSec && k0 >= 0) {
+      const v = Math.max(0, Math.round(auto ? plan.gap : (NEW_YEAR - lenOf(s, plan.items[k0]) * 1000 - lead(s, plan.items.slice(0, k0)) - from) / 1000));
+      gapMin.value = Math.floor(v / 60); gapSec.value = v % 60;
+    }
     const x = sch.spare, room = w.hold ? (zeroAt() - w.a) / 1000 : x;
     gap.hidden = !(room >= 1) || countAt() < 0 || passed(t);
     if (!gap.hidden) { gap.style.flexGrow = Math.min(room, 240); gap.lastChild.textContent = said(Math.max(1, x)); }
     spare.classList.toggle('late', x !== null && x < 0);
     spare.textContent = x === null ? `마지막 순서가 ${clockOf(sch.end)}에 끝나요.` : x < 0 ? `순서가 카운트다운보다 ${said(x)} 길어요. 시작을 당기거나 순서를 빼 주세요.` : `카운트다운까지 ${said(x)} 여유가 있어요.`;
+    if (auto && x !== null && !raw.run && t < from) spare.textContent = `${clockOf(from)}에 전체 플레이를 누르면 카운트다운 ${said(plan.gap)} 전에 앞 순서가 모두 끝나요.`;
+    else if (auto && x >= 0 && !raw.run && t < NEW_YEAR && sch.out.every((r) => r.state === 'wait')) { spare.classList.add('late'); spare.textContent = `시작할 시각이 ${said((t - from) / 1000)} 지났어요. 지금 시작하면 간격이 ${said(x)}예요.`; }
     // 전체 플레이가 아니면 예약이 없을 때 0시에 아무 일도 일어나지 않는다
     if (!simOn && countAt() >= 0 && t > NEW_YEAR - 3600e3 && t < NEW_YEAR && !(s.count && s.count.start + s.count.seconds * 1000 > t)) {
       spare.classList.add('late'); spare.textContent = "0시 카운트다운이 예약되어 있지 않아요. 아래에서 '0시에 맞춰 예약'을 눌러 주세요.";
@@ -298,9 +320,9 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
       ruler.setAttribute('aria-valuenow', Math.round(100 * (p.i + p.f) / rows.length)); ruler.setAttribute('aria-valuetext', info.textContent || '처음');
     }
     // 본 순서 시각이 다가오면 시뮬레이션을 스스로 끝낸다
-    if (simOn && rehearsal.real() > planOf(rehearsal.saved()).start - 60e3 && rehearsal.real() < NEW_YEAR + 1800e3) { rehearsal.stop(); toast('본 순서 시작이 가까워 시뮬레이션을 끝냈어요.'); }
+    if (simOn && rehearsal.real() > startOf(rehearsal.saved()) - 60e3 && rehearsal.real() < NEW_YEAR + 1800e3) { rehearsal.stop(); toast('본 순서 시작이 가까워 시뮬레이션을 끝냈어요.'); }
   }
-  const el = h('section', { id: 'plan' }, h('div', { className: 'row' }, h('h2', { textContent: '오늘 순서' }), h('label', { className: 'row hint' }, '시작 시각', begin)), note,
+  const el = h('section', { id: 'plan' }, h('div', { className: 'row' }, h('h2', { textContent: '오늘 순서' }), h('label', { className: 'row hint' }, '시작 시각', begin)), gapRow, note,
     h('div', { className: 'row deckbar' }, all, sim, skip, info), track, tools, spare,
     adds, free, h('p', { className: 'hint', textContent: '칸을 한 번 누르면 고르고, 두 번 누르면 바로 시작해요. 잡아서 옆으로 끌면 순서가 바뀌어요. 위의 막대를 끌면 진행 위치가 옮겨지고 참여자 화면도 함께 움직여요.' }));
   return { el, mark, draw, chain, at, seek, toggle, state(next, saved) { s = next; raw = saved; draw(now(), true); } };

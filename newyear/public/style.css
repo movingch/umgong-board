@@ -29,7 +29,16 @@ button { cursor: pointer; border: 0; touch-action: manipulation; }
 .sky .land { top: auto; height: 11%; background: #070a22; }
 
 .scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4% 6%; }
-#wait, #happy { padding-bottom: 13%; }
+#happy { padding-bottom: 13%; }
+/* 시작 전과 0시를 기다릴 때의 화면: 새벽 구름바다 위의 제목 */
+#wait { isolation: isolate; padding: 3cqh 5cqw; gap: 6cqh; overflow: hidden; text-shadow: 0 1px 18px rgb(12 16 40 / .55); }
+.vista { position: absolute; inset: 0; z-index: -1; background: #3d4668 url(/media/eve-clouds.jpg) 50% 45% / cover; animation: vista 50s ease-in-out infinite alternate; }
+.vista::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(14 18 44 / .3), rgb(14 18 44 / .42) 55%, rgb(14 18 44 / .6)); }
+@keyframes vista { from { transform: scale(1.02); } to { transform: scale(1.12) translate(-1.5%, 1%); } }
+#eve { display: flex; flex-direction: column; gap: 1.5cqh; font: 500 min(6.4cqw, 12cqh)/1.25 var(--display); }
+#eve b { font-size: 2em; font-weight: 700; line-height: 1.15; letter-spacing: .06em; margin-right: -.06em; }
+.until { font-size: clamp(14px, min(3cqw, 6cqh), 30px); }
+#left-time { font-weight: 700; margin-left: .4em; }
 .big { font: 700 clamp(52px, 13vw, 132px)/1.05 var(--display); }
 .sub { font-size: clamp(14px, 2.2vw, 20px); opacity: .9; }
 #notice-text { font: 500 clamp(20px, 4.6vw, 46px)/1.5 var(--display); white-space: pre-line; text-wrap: balance; max-height: 100%; overflow: auto; }
@@ -183,6 +192,7 @@ button:disabled { opacity: .45; cursor: default; }
 #panel .block[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--ink); color: var(--ink); }
 #panel .block.lift { z-index: 4; opacity: .85; cursor: grabbing; box-shadow: 0 8px 20px rgb(11 16 48 / .3); }
 #panel .ptools { min-height: 44px; margin: 6px 0 10px; } .ptools > b { margin-right: 4px; }
+#panel #plan .gaprow { margin: 8px 0; justify-content: flex-end; } #panel #plan .gaprow input { font-size: 16px; color: var(--ink); }
 #plan > .row + .row { margin-top: 8px; }
 #toast { position: fixed; left: 50%; bottom: 24px; translate: -50%; background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 10px; z-index: 20; max-width: calc(100vw - 32px); }
 .host-mode #quick button:not(.tool) { display: none; }
@@ -265,7 +275,7 @@ body { overscroll-behavior: none; }
   #plan { grid-column: 1 / -1; }
   .host-mode #panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; padding: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { #count-num.beat, #deck.turn * { animation: none !important; } #stage { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #count-num.beat, #deck.turn *, .vista { animation: none !important; } #stage { transition: none; } }
 
 /* 함께하는 사람들: 영상 아래 격자. 휴대폰에서 다 들어가지 않으면 격자 안에서 밀어 본다 */
 .fc { display: block; font-style: normal; }

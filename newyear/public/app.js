@@ -204,11 +204,10 @@ function view(t) {
   const c = state.count, a = state.after;
   if (!c || t < c.start + c.seconds * 1000) {
     if (state.scene === 'show' && state.deck) return showView(state, t, failed);
-    const v = state.scene === 'video' && state.video, end = v?.playing && v.next && v.at + Math.round((v.dur - v.pos) * 1000);
+    const v = state.scene === 'video' && state.video, end = v?.playing && v.dur && v.at + Math.round((v.dur - v.pos) * 1000);
     if (!end || t < end) return state;
-    let last = v.next; while (last.next) last = last.next;
-    const on = follow(v.next, end + GAP, t, v.n + '+');
-    // 마지막 영상이 끝나면 새해 뒤에는 축하 화면, 그 전에는 대기 화면
+    const on = v.next && follow(v.next, end + GAP, t, v.n + '+');
+    // 마지막 영상까지 끝나면 새해 뒤에는 축하 화면, 그 전에는 대기 화면
     return on ? { ...state, auto: true, video: on } : { ...state, scene: t >= NEW_YEAR ? 'happy' : 'wait', video: null };
   }
   const end = c.start + c.seconds * 1000, at = end + CHEER;
