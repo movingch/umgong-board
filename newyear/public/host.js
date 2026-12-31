@@ -1,4 +1,5 @@
-import { startOf, elapsed } from './show.js';
+import { total, elapsed } from './show.js';
+import { timeline, mmss, clockOf } from './plan.js';
 import { post, apply, holdFeed, videoTime } from './app.js';
 
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -12,7 +13,6 @@ function toast(text) {
   document.body.append(h('div', { id: 'toast', role: 'status', textContent: text }));
   toastTimer = setTimeout(() => document.getElementById('toast')?.remove(), 3500);
 }
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function init(pass, now) {
   let s = null, dragging = false;
@@ -65,15 +65,16 @@ export function init(pass, now) {
   const controls = h('div', {}, row(pp, back, fwd, btn('영상 내리기', () => act('scene', { scene: 'wait' }))), seekRow);
   controls.style.marginTop = '12px';
 
-  /* 10대 뉴스 */
-  const show = (off, playing = true) => act('show', { off, playing });
-  const go = (card) => s.showing ? show(startOf(s.deck, Math.max(0, card)), s.show.playing) : act('deck', { card });
-  const run = btn('10대 뉴스 상영', () => show(0), 'hot');
-  const hold = btn('멈춤', () => show(elapsed(s.show, now()), !s.show.playing));
-  const prev = btn('이전', () => go(s.card - 1)), next = btn('다음', () => go(s.card + 1), 'go');
-  const cover = btn('표지부터 시작', () => go(-1), 'go');
-  const off = btn('뉴스 내리기', () => act('scene', { scene: 'wait' }));
-  const dinfo = h('p', { className: 'hint' }), dlist = h('ul');
+  /* 10대 뉴스: 처음부터 끝까지 한 번에 */
+  const show = async (off, playing) => { await act('show', { off, playing }); if (playing) await plan.mark('news'); };
+  // 멈춘 동안 다른 순서를 했다가도 멈춘 곳부터 이을 수 있다
+  const newsButtons = () => {
+    const at = s.show ? elapsed(s.show, now()) : 0, over = s.deck && at >= total(s.deck);
+    if (s.showing && s.show.playing && !over) return [btn('멈춤', () => show(elapsed(s.show, now()), false), 'go')];
+    if (s.show && !s.show.playing && !over && at > 0) return [btn('이어서 상영', () => show(s.show.off, true), 'hot'), btn('처음부터', () => show(0, true))];
+    return [btn('시작', () => show(0, true), 'hot')];
+  };
+  const nbtns = row(), dinfo = h('p', { className: 'hint num' });
   const edits = h('div'), editor = h('details', {}, h('summary', { textContent: '문구 고치기' }), edits);
   const field = (tag, label, value, rows) => { const e = h(tag, { value: value ?? '' }); if (rows) e.rows = rows; e.setAttribute('aria-label', label); e.placeholder = label; return e; };
   editor.ontoggle = () => {
@@ -85,24 +86,21 @@ export function init(pass, now) {
   };
   const loud = h('select', { onchange: () => act('deck', { deck: { ...s.deck, music: +loud.value } }) }, ...[[1.5, '크게'], [1, '보통'], [.5, '작게'], [0, '끄기']].map(([value, textContent]) => h('option', { value, textContent })));
   const tune = h('label', { className: 'row hint' }, '배경음악', loud);
-  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), row(run, cover, prev, hold, next, off), tune, dinfo, dlist, editor);
-  let deckKey = '';
-  function drawNews() {
+  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), nbtns, dinfo, tune, editor);
+  let newsKey = '';
+  function drawNews(t) {
     news.hidden = !s.deck;
     if (!s.deck) return;
-    const on = s.scene === 'deck' || !!s.showing, n = s.deck.items.length;
-    const clips = s.deck.items.some((it) => it.clip);
-    run.hidden = !clips || on || s.showing; hold.hidden = !s.showing; hold.textContent = s.show?.playing ? '멈춤' : '이어서 상영';
-    tune.hidden = !clips; loud.value = s.deck.music ?? 1;
-    cover.hidden = on; prev.hidden = off.hidden = next.hidden = !on;
-    prev.disabled = s.card < (s.showing ? 1 : 0); next.disabled = s.card >= n - 1;
-    const after = s.deck.items[on ? s.card + 1 : 0];
-    dinfo.textContent = after ? `다음 화면: ${after.no}번 ${after.title}` : '마지막 뉴스예요.';
-    const key = JSON.stringify([s.deck, on && s.card]);
-    if (key === deckKey) return;
-    deckKey = key;
-    dlist.replaceChildren(...s.deck.items.map((it, i) => h('li', { className: on && s.card === i ? 'on' : '' }, h('span', { textContent: `${it.no}. ${it.title}` }), btn('띄우기', () => go(i)))));
+    const all = total(s.deck), on = !!s.showing, at = on ? Math.min(all, elapsed(s.show, t)) : 0, key = [on, s.show?.playing, s.show?.off, on && at >= all].join();
+    if (key !== newsKey) { newsKey = key; nbtns.replaceChildren(...newsButtons()); }
+    loud.value = s.deck.music ?? 1;
+    const it = on && s.deck.items[s.card];
+    dinfo.textContent = !on ? `전체 ${mmss(all)}` : at >= all ? `다 나왔어요. 전체 ${mmss(all)}` : `${mmss(at)} / ${mmss(all)} · ${it ? `${it.no}번 ${it.title}` : '여는 화면'}${s.show.playing ? ` · ${clockOf(t + (all - at) * 1000)}에 끝나요` : ' · 멈춤'}`;
   }
+
+  /* 오늘 순서 */
+  const playFile = async (v) => { await act('play', { video: v }); await plan.mark(v.src); };
+  const plan = timeline({ act, now, toast, videoTime, newsButtons, playFile, startCount: () => act('count', { seconds: len() }), afterButton: (v) => afterB(v) });
 
   /* 채팅 관리 */
   const lock = btn('', () => act('chat', { open: !s.chatOpen }));
@@ -120,6 +118,7 @@ export function init(pass, now) {
   const sec = (title, ...k) => h('section', {}, h('h2', { textContent: title }), ...k);
   const panel = document.getElementById('panel');
   panel.append(
+    plan.el,
     sec('카운트다운', row(secs, h('span', { textContent: '초' }), start, arm, stop), cinfo),
     sec('영상', items, controls),
     news,
@@ -147,14 +146,15 @@ export function init(pass, now) {
       waitB.setAttribute('aria-pressed', s.scene === 'wait'); happyB.setAttribute('aria-pressed', s.scene === 'happy'); textB.setAttribute('aria-pressed', s.scene === 'notice');
       controls.hidden = !s.video || !!s.showing;
       if (s.video) { pp.textContent = s.video.playing ? '일시정지' : '이어서 재생'; seekRow.hidden = back.hidden = fwd.hidden = !!s.video.live; }
-      drawNews();
+      drawNews(now()); plan.state(s);
       items.replaceChildren(...s.list.map((v) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
-        h('span', { textContent: v.title + (v.live ? ' (실시간)' : '') }),
-        btn('모두에게 틀기', () => act('play', { video: v }), 'go'),
+        h('span', { textContent: v.title + (v.dur ? ` (${mmss(v.dur)})` : '') }),
+        btn('모두에게 틀기', () => playFile(v), 'go'),
         ...(v.dur ? [afterB(v)] : []))));
     },
     draw(t) {
       if (!s) return;
+      drawNews(t); plan.draw(t);
       const c = s.count, end = c && c.start + c.seconds * 1000, busy = c && t < end;
       stop.hidden = !busy; start.disabled = arm.disabled = !!busy;
       cinfo.textContent = !busy ? '시작을 누르면 5초 뒤 모든 화면에서 똑같이 세기 시작해요.'

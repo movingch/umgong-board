@@ -7,6 +7,7 @@ const cover = (deck) => briefOf(deck.say, 4);
 const brief = (it) => briefOf(it.say, 7);
 const len = (it) => brief(it) + (it.clip ? LEAD + it.clip.end - it.clip.start : 0);
 export const startOf = (deck, i) => deck.items.slice(0, i).reduce((n, it) => n + len(it), cover(deck));
+export const total = (deck) => startOf(deck, deck.items.length);
 export const elapsed = (show, t) => show.off + (show.playing ? Math.max(0, t - show.at) / 1000 : 0);
 
 export function showView(state, t, failed) {

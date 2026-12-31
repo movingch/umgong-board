@@ -216,3 +216,16 @@ create or replace function public.ny_pic(p_id uuid) returns jsonb language sql s
 $$;
 revoke all on function public.ny_pic_add(text, text, text, real, boolean, text), public.ny_pic(uuid) from public;
 grant execute on function public.ny_pic_add(text, text, text, real, boolean, text), public.ny_pic(uuid) to anon;
+
+-- 운영자 타임라인: { start: 시작 시각(ms), now: 진행 중인 순서, at: 그 순서를 시작한 시각, items: [{ id, kind, src, name, sec }] }
+create or replace function public.ny_plan(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r jsonb; s jsonb;
+begin
+  r := public.ny_host(p_pass, 'auth');
+  if r ? 'error' then return r; end if;
+  if jsonb_typeof(p->'plan'->'items') is distinct from 'array' or length((p->'plan')::text) > 8000 then return '{"error":"length"}'; end if;
+  update ny.room set updated_at = now(), state = state || jsonb_build_object('plan', p->'plan') where id = 1 returning state into s;
+  return jsonb_build_object('ok', true, 'state', s);
+end $$;
+revoke all on function public.ny_plan(text, jsonb) from public;
+grant execute on function public.ny_plan(text, jsonb) to anon;
