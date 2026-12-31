@@ -72,4 +72,26 @@ export function sound(f) {
   if (hit && f.level && f.phase !== 'clip' && key !== lastHit && f.into < .8) begin(ac, hit, 0, .45 * f.level);
   lastHit = key;
 }
-export const soundState = () => ({ band: band?.goal.toFixed(3) ?? 'off', talk: !!talk, files: [...got.values()].filter(Boolean).length });
+
+/* 카운트다운 음악: 10초짜리라서 끝나는 순간이 0이 되도록 맞춘다. left 는 0까지 남은 초, 세지 않을 때는 null */
+const TEN = '/media/count-ten.mp3', SPAN = 10;
+let drum = null;
+export function rush(left) {
+  const ac = audio();
+  if (!ac) return false;
+  grab(TEN);
+  const buf = got.get(TEN);
+  if (left === null || left > SPAN + .4) { drum = end(ac, drum, .3); return false; }
+  if (!buf || ac.state !== 'running') return false;
+  const zero = ac.currentTime + left;                                         // 이 소리 시계로 0이 되는 때
+  if (drum && Math.abs(drum.zero - zero) > .15) drum = end(ac, drum, .1);     // 시계가 다시 맞춰졌으면 음악도 맞춘다
+  if (!drum) {
+    const src = ac.createBufferSource(), gain = ac.createGain(), from = Math.max(0, SPAN - left);
+    if (from >= buf.duration) return true;
+    src.buffer = buf; gain.gain.value = .9;
+    src.connect(gain).connect(ac.destination); src.start(Math.max(ac.currentTime, zero - SPAN), from);
+    drum = { src, gain, goal: .9, zero };
+  }
+  return true;
+}
+export const soundState = () => ({ drum: drum && +drum.zero.toFixed(3), band: band?.goal.toFixed(3) ?? 'off', talk: !!talk, files: [...got.values()].filter(Boolean).length });

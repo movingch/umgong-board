@@ -1,6 +1,6 @@
 import { player } from './player.js';
 import { fireworks, tick, chord, unlock, audio } from './fx.js';
-import { sound, loadSound } from './music.js';
+import { sound, loadSound, rush } from './music.js';
 import { showView, elapsed } from './show.js';
 import { runView, CHEER, GAP, NEW_YEAR } from './run.js';
 import { mountReel } from './news-reel.js';
@@ -250,13 +250,14 @@ function draw() {
   stagePlayer.volume(film ? s.volume ?? 1 : 1);
   sound(film && !s.ended ? { t: elapsed(s.show, t), phase: s.reel?.phase || 'stay', card: s.card, into: s.reel?.t ?? 9, rise: s.veil, voice: s.voice, playing: s.show.playing, level: s.deck.music ?? 1 } : null);
 
+  const drums = rush(phase === 'count' || phase === 'ready' ? (c.start - t) / 1000 + c.seconds : null);
   if (n !== lastN) {
     lastN = n;
     const el = $('count-num');
     el.textContent = n ?? '';
     el.classList.toggle('long', n > 9);
     el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat');
-    if (n && n <= 10) { tick(n); people.beat(); }
+    if (n && n <= 10) { if (!drums) tick(n); people.beat(); }
   }
   if (happy) {
     const id = key ?? 'scene';
