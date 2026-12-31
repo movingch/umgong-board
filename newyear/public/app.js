@@ -112,7 +112,7 @@ function status(text, keep) {
 const ERR = { closed: '지금은 채팅이 잠시 닫혀 있어요.', blocked: '채팅을 보낼 수 없는 상태예요.', fast: '조금 천천히 보내 주세요.', length: '200자까지 보낼 수 있어요.', name: '이름을 다시 확인해 주세요.', pic: '이 그림은 보낼 수 없어요. 다른 그림으로 해 보세요.', full: '오늘 보낼 수 있는 사진이 모두 찼어요.' };
 
 async function send(text) {
-  text = text.trim();
+  text = text.trim().replace(/\n{3,}/g, '\n\n');
   if (!text) return true;
   if (isHost) return host.say(text);
   return deliver({ n: nick, b: text }, () => post('say', { device, nick, body: text }));
@@ -135,9 +135,27 @@ async function deliver(m, go) {
 $('say').onsubmit = async (e) => {
   e.preventDefault();
   const text = $('body').value;
-  $('body').value = '';
-  if (!(await send(text)) && !$('body').value) $('body').value = text;
+  write('');
+  if (!(await send(text)) && !$('body').value) write(text);
 };
+/* 입력칸: Enter 는 보내기, Shift+Enter 는 줄바꿈. 칸은 다섯 줄까지 저절로 커진다.
+   한글을 조합하는 중의 Enter 는 글자가 다 맞춰진 뒤 줄바꿈이 들어오려는 순간(beforeinput)에 보내야 두 번 가거나 끝 글자가 남지 않는다. */
+const write = (text) => { $('body').value = text; grow(); };
+const grow = () => { const b = $('body'); b.style.height = ''; if (b.value) b.style.height = b.scrollHeight + 2 + 'px'; };
+let shift = false;
+const breaks = (e) => !shift && /^insert(LineBreak|Paragraph)$/.test(e.inputType);
+const submit = () => setTimeout(() => $('send').click());
+$('body').addEventListener('keydown', (e) => {
+  shift = e.shiftKey;
+  if (e.key === 'Enter' && !shift && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (!e.repeat) submit(); }
+});
+$('body').addEventListener('blur', () => { shift = false; });
+$('body').addEventListener('beforeinput', (e) => { if (breaks(e) && e.cancelable) { e.preventDefault(); submit(); } });
+$('body').addEventListener('input', (e) => {
+  // 막을 수 없었던 줄바꿈은 도로 빼고 보낸다
+  if (breaks(e)) { const b = $('body'), i = b.selectionStart; if (b.value[i - 1] === '\n') b.value = b.value.slice(0, i - 1) + b.value.slice(i); submit(); }
+  grow();
+});
 const sendPic = (x) => deliver({ n: nick, b: x.doodle ? '낙서' : '사진', url: x.url, r: x.ratio },
   () => post('pic', { device, nick, ...(isHost && { pass: host.pass }), data: x.url.split(',')[1], ratio: x.ratio, doodle: x.doodle }));
 for (const [t, f] of [['📷 사진', () => pickPhoto(sendPic, status)], ['✏️ 낙서', () => doodle(sendPic)]]) {
@@ -170,7 +188,7 @@ function buildTray() {
     const h = document.createElement('h2'), g = document.createElement('div'); h.textContent = name;
     for (const e of set.split(' ')) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = e;
-      b.onclick = () => { const i = $('body'); if (i.value.length + e.length <= 200) i.value += e; };
+      b.onclick = () => { const i = $('body'); if (i.value.length + e.length <= 200) write(i.value + e); };
       g.append(b);
     }
     emo.append(h, g);
@@ -457,7 +475,7 @@ addEventListener('pointerup', () => {
 });
 if (tab.get('ny-again')) {
   tab.set('ny-again', '');
-  $('body').value = tab.get('ny-draft') || '';
+  write(tab.get('ny-draft') || '');
   if ($('nick').value.trim()) {
     $('enter-form').requestSubmit();
     dlg.addEventListener('close', () => setTimeout(() => { $('touch').hidden = audio()?.state === 'running'; }, 400), { once: true });
