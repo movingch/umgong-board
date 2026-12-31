@@ -456,3 +456,26 @@ const sizeUp = () => {
 };
 if (vv && !isHost) sizeUp();
 if (vv && !isHost) vv.addEventListener('resize', () => { sizeUp(); $('app').style.setProperty('--vh', vv.height + 'px'); window.scrollTo(0, 0); });
+
+/* 전체화면: 무대를 옮기지 않고 넓히기만 해서 나오던 영상과 소리가 끊기지 않는다.
+   아이폰처럼 전체화면을 막는 곳에서는 브라우저 창 안을 가득 채운다. 세로로 든 휴대폰에서는 가로 화면을 눕혀 크게 보여 준다. */
+const root = document.documentElement;
+function widen(on, ask = true) {
+  const a = $('app');
+  if (a.classList.contains('full') === on) return;
+  a.classList.toggle('full', on); tab.set('ny-full', on ? 1 : '');
+  $('wide').textContent = on ? '✕ 작게 보기' : '전체화면';
+  if (on) { document.activeElement?.blur?.(); openTray(false); if (ask) root.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}); }
+  else { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); people.fit(true); }
+}
+if (!isHost) {
+  $('wide').hidden = false;
+  $('wide').onclick = () => widen(!$('app').classList.contains('full'));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') widen(false); });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) widen(false);
+    // 주소창이 사라졌다 돌아온 것을 자판이 올라온 것으로 잘못 보지 않게
+    for (const ms of [0, 600]) setTimeout(() => { if (vv) { full.h = 0; sizeUp(); $('app').style.setProperty('--vh', vv.height + 'px'); } people.fit(true); }, ms);
+  });
+  if (tab.get('ny-full')) widen(true, false);
+}

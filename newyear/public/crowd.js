@@ -82,6 +82,7 @@ export function crowd({ el, stage, room, app, off, me, look, change }) {
   let size = '';
   function fit(force) {
     app.classList.toggle('crowded', !!people.length);
+    if (app.classList.contains('full')) return;   // 전체화면 동안에는 자리를 그대로 두었다가 나오면 다시 맞춘다
     if (!people.length) return;
     const wide = WIDE.matches, W = room.clientWidth, H = wide ? room.clientHeight : app.clientHeight;
     const extra = app.classList.contains('film') ? parseFloat(getComputedStyle(app).getPropertyValue('--strip')) || 0 : 0;

@@ -353,3 +353,20 @@ body { overscroll-behavior: none; }
 #app.ring #notice-text { font-size: min(5cqw, 9cqh); }
 .sheet .sheet-top .x { background: none; border: 0; padding: 8px 4px 8px 16px; }
 .talk.art { width: 84%; }
+
+/* 전체화면 */
+#wide { position: absolute; top: 10px; right: 10px; z-index: 6; padding: 9px 14px; min-height: 40px; border-radius: 99px; background: rgb(11 16 48 / .55); color: #fff; font-size: 14px; font-weight: 600; }
+#app.typing #wide { display: none; }
+#app.full #wide { opacity: .6; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+#app.full #wide:is(:hover, :focus-visible) { opacity: 1; }
+#app.full #stage { position: fixed !important; inset: 0 auto auto 0 !important; width: 100vw !important; height: 100dvh !important; aspect-ratio: auto !important; border-radius: 0 !important; z-index: 30; }
+#app.full #crowd, #app.full #panel { visibility: hidden; }
+#app.full .big, #app.full #happy .big { font-size: min(32cqw, 50cqh); }
+#app.full .wish { font-size: min(7cqw, 11cqh); }
+#app.full #count-num, #app.full #count-num.long { font-size: min(50cqw, 74cqh) !important; }
+#app.full #count-ready { font-size: min(7cqw, 11cqh); }
+#app.full #notice-text { font-size: min(5cqw, 9cqh); }
+@media (orientation: portrait) and (max-width: 899px) {
+  #app.full:not(.upright) #stage { left: 100vw !important; width: 100dvh !important; height: 100vw !important; transform-origin: 0 0; transform: rotate(90deg); }
+  #app.full:not(.upright) #wide { top: calc(10px + env(safe-area-inset-right)); right: calc(14px + env(safe-area-inset-bottom)); }
+}
