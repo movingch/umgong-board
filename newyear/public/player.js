@@ -12,7 +12,27 @@ function loadApi() {
 
 // 입장할 때 한 번 눌린 재생기를 계속 써야 휴대폰에서 소리가 나온다. 하나는 다음 영상을 미리 받아 둔다.
 const files = [0, 1].map(() => Object.assign(document.createElement('video'), { playsInline: true, preload: 'auto' }));
-const load = (el, src) => { if (el.dataset.src !== src) { el.dataset.src = src; el.src = src; } };
+const load = (el, src) => {
+  if (el.dataset.src === src) return;
+  el.dataset.src = src;
+  const url = src.endsWith('.bin') ? kept.get(src) : src;
+  if (url) el.src = url; else { el.removeAttribute('src'); el.load(); }
+};
+// 잠가 둔 영상(.bin)은 미리 통째로 받아 열어 둔다. 열쇠는 저장소가 아니라 입장한 화면이 받는 상태(list[].key)에만 있다
+const kept = new Map();
+export const opened = (src) => !src.endsWith('.bin') || !!kept.get(src);
+export async function stash({ src, key }) {
+  if (kept.has(src)) return;
+  kept.set(src, '');
+  try {
+    const r = await fetch(src);
+    if (!r.ok) throw 0;
+    const d = await r.arrayBuffer(), k = await crypto.subtle.importKey('raw', Uint8Array.from(atob(key), (c) => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
+    const url = URL.createObjectURL(new Blob([await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12) }, k, d.slice(12))], { type: 'video/mp4' }));
+    kept.set(src, url);
+    for (const f of files) if (f.dataset.src === src) { f.src = url; f.dispatchEvent(new Event('opened')); }
+  } catch { setTimeout(() => kept.delete(src), 4000); }
+}
 function silence() {
   const n = 800, d = new DataView(new ArrayBuffer(44 + n)), w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
   w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
@@ -83,7 +103,7 @@ export function player(box, soundBtn, now, onFail) {
   function sync() {
     if (!v) return;
     if (!key) { key = v.n; build(); return; }
-    if (!el()) return;
+    if (!el() || (media && !media.getAttribute('src'))) return;
     const t = target(), d = get.dur(), over = !v.live && d > 0 && t >= d - .5;
     if (!v.playing || over) {
       if (get.playing() && !over) pause();
@@ -110,6 +130,7 @@ export function player(box, soundBtn, now, onFail) {
     }
     soundBtn.hidden = !(get.muted() || (forced && !get.playing()));
   }
+  for (const f of files) f.addEventListener('opened', () => { if (f === media) { f.currentTime = target(); sought = Date.now(); stuck = 0; sync(); } });
   soundBtn.onclick = () => { mute(false); play(); soundBtn.hidden = true; };
   setInterval(sync, 1000);
 

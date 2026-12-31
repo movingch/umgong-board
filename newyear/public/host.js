@@ -46,15 +46,15 @@ export function init(pass, now) {
 
   /* 화면 */
   const waitB = btn('대기 화면', () => act('scene', { scene: 'wait' }));
-  const happyB = btn('새해 축하 화면', () => act('scene', { scene: 'happy' }));
-  const text = h('textarea', { rows: 3, maxLength: 300, placeholder: '말씀, 기도제목, 순서 안내' });
+  const happyB = btn('축하 화면', () => act('scene', { scene: 'happy' }));
+  const text = h('textarea', { rows: 2, maxLength: 300, placeholder: '말씀, 기도제목, 순서 안내' });
   text.setAttribute('aria-label', '화면에 띄울 글');
   const textB = btn('글 띄우기', () => text.value.trim() ? act('scene', { scene: 'notice', notice: text.value.trim() }) : toast('띄울 글을 적어 주세요.'));
 
   /* 영상 */
   const items = h('ul');
   const afterB = (v) => {
-    const on = s.after?.src === v.src, b = btn('카운트다운 뒤 자동 상영', () => act('after', { after: on ? null : plan.chain(v) }, on ? '자동 상영을 껐어요.' : '카운트다운이 끝나면 이 영상이 이어서 나와요.'));
+    const on = s.after?.src === v.src, b = btn('0시 뒤 자동', () => act('after', { after: on ? null : plan.chain(v) }, on ? '자동 상영을 껐어요.' : '카운트다운이 끝나면 이 영상이 이어서 나와요.'));
     b.setAttribute('aria-pressed', on);
     return b;
   };
@@ -92,7 +92,7 @@ export function init(pass, now) {
   };
   const loud = h('select', { onchange: () => act('deck', { deck: { ...s.deck, music: +loud.value } }) }, ...[[1.5, '크게'], [1, '보통'], [.5, '작게'], [0, '끄기']].map(([value, textContent]) => h('option', { value, textContent })));
   const tune = h('label', { className: 'row hint' }, '배경음악', loud);
-  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), nbtns, dinfo, tune, editor);
+  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), row(nbtns, tune), dinfo, editor);
   let newsKey = '';
   function drawNews(t) {
     news.hidden = !s.deck;
@@ -126,14 +126,14 @@ export function init(pass, now) {
   panel.append(
     plan.el,
     sec('카운트다운', row(secs, h('span', { textContent: '초' }), start, arm, stop), cinfo),
-    sec('영상', items, controls),
     news,
+    sec('영상', items, controls),
+    sec('채팅 관리', row(lock, who, wipe), people),
     sec('화면', text, row(textB, waitB, happyB)),
     sec('모두의 화면', row(
       btn('모두 화면 맞추기', () => act('sync', { full: false }, '모든 화면을 지금 장면에 맞췄어요.'), 'go'),
       btn('모두 새로고침', () => confirm('참여자와 운영자 화면을 모두 새로고침할까요? 휴대폰은 새로고침 뒤 화면을 한 번 눌러야 소리가 나와요.') && act('sync', { full: true }))),
       h('p', { className: 'hint', textContent: '화면이 서로 어긋나면 "맞추기"를 먼저 눌러 보세요. 소리가 끊기지 않아요. "새로고침"은 화면을 처음부터 다시 열어요.' })),
-    sec('채팅 관리', row(lock, who, wipe), people),
   );
   panel.hidden = false;
   window.addEventListener('video-error', (e) => toast('영상을 틀 수 없어요. 잠시 뒤 다시 눌러 주세요.'));
@@ -150,13 +150,13 @@ export function init(pass, now) {
       s = next; s0 = saved;
       lock.textContent = s.chatOpen ? '채팅 잠그기' : '채팅 열기';
       waitB.setAttribute('aria-pressed', s.scene === 'wait'); happyB.setAttribute('aria-pressed', s.scene === 'happy'); textB.setAttribute('aria-pressed', s.scene === 'notice');
-      controls.hidden = !s.video || !!s.showing;
+      controls.hidden = !s.video || !!s.showing || !!s.held;
       if (s.video) { pp.textContent = s.video.playing ? '일시정지' : '이어서 재생'; seekRow.hidden = back.hidden = fwd.hidden = !!s.video.live; }
       drawNews(now()); plan.state(s, s0);
       items.replaceChildren(...s.list.map((v) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
         h('span', { textContent: v.title + (v.dur ? ` (${mmss(v.dur)})` : '') }),
-        btn('모두에게 틀기', () => playFile(v), 'go'),
-        ...(v.dur ? [afterB(v)] : []))));
+        btn('틀기', () => playFile(v), 'go'),
+        ...(v.dur && !v.wait ? [afterB(v)] : []))));
     },
     draw(t) {
       if (!s) return;

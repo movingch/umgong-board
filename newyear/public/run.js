@@ -48,6 +48,14 @@ export function firstAfter(s) {
   return y?.kind === 'file' && fileOf(s, y) ? y.src : null;
 }
 
+/** 카운트다운을 기다리는 동안 나올 영상(plan.hold). 끝이 카운트다운 시작에 꼭 맞도록 거꾸로 셈해, 늦게 시작하면 앞부분이 잘린다 */
+export const holdOf = (s) => { const { hold } = planOf(s); return hold ? s.list.find((v) => v.src === hold) : null; };
+export function held(s, t, base) {
+  const c = s.count, v = holdOf(s), at = v && c && c.start - v.dur * 1000;
+  if (!at || endOf(c) !== NEW_YEAR || base.scene !== 'wait' || t < at || t >= c.start) return base;
+  return { ...base, auto: true, held: true, scene: 'video', up: firstAfter(s), video: { ...v, n: 'hold' + v.src, playing: true, pos: 0, at } };
+}
+
 export function runView(s, t, failed) {
   const w = runAt(s, t), { x } = w, still = { ...s, auto: true, video: null };
   if (!x) return w.cheer || t >= NEW_YEAR || (s.count && t >= endOf(s.count)) ? { ...still, auto: false, scene: 'happy', up: w.cheer ? firstAfter(s) : null } : { ...still, scene: 'wait', up: w.hold ? firstAfter(s) : null };

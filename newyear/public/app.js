@@ -1,8 +1,8 @@
-import { player } from './player.js';
+import { player, stash, opened } from './player.js';
 import { fireworks, tick, chord, unlock, audio } from './fx.js';
 import { sound, loadSound, rush } from './music.js';
-import { showView, elapsed } from './show.js';
-import { runView, firstAfter, CHEER, GAP, NEW_YEAR } from './run.js';
+import { showView, elapsed, total } from './show.js';
+import { runView, held, firstAfter, CHEER, GAP, NEW_YEAR } from './run.js';
 import { mountReel } from './news-reel.js';
 import { pickPhoto, doodle, picture } from './pic.js';
 import { crowd } from './crowd.js';
@@ -197,13 +197,20 @@ function follow(v, at, t, tag) {
 }
 const failed = new Set();
 function view(t) {
+  const c = state.count;
+  // 카운트다운을 기다리던 중이면 노래와 사진이 카운트다운 바로 앞까지 이어진다
+  const h = held(state, t, plain(c && t >= c.start - 5000 && t < c.start ? c.start - 5001 : t));
+  return h.held ? h : plain(t);
+}
+function plain(t) {
   // 순서가 길어져 0시와 겹치면 나오던 영상을 멈춰, 카운트다운 음악과 소리가 섞이지 않게 한다
   const z = state.count;
   if (z && t >= z.start - 5000 && t < z.start + z.seconds * 1000) return { ...state, auto: true, scene: 'wait', video: null, up: firstAfter(state) };
   if (state.run) return runView(state, t, failed);
   const c = state.count, a = state.after;
   if (!c || t < c.start + c.seconds * 1000) {
-    if (state.scene === 'show' && state.deck) return showView(state, t, failed);
+    // 10대 뉴스만 따로 틀었을 때도 다 나오면 대기 화면으로 돌아간다
+    if (state.scene === 'show' && state.deck) return state.show?.playing && elapsed(state.show, t) > total(state.deck) + 3 ? { ...state, scene: 'wait', video: null } : showView(state, t, failed);
     const v = state.scene === 'video' && state.video, end = v?.playing && v.dur && v.at + Math.round((v.dur - v.pos) * 1000);
     if (!end || t < end) return state;
     const on = v.next && follow(v.next, end + GAP, t, v.n + '+');
@@ -219,15 +226,18 @@ const reel = mountReel($('reel')), strip = mountReel($('strip'));
 let shownVideo;
 function draw() {
   if (!state) return;
-  const t = now(), c = state.count, s = view(t);
+  const t = now(), c = state.count; let s = view(t);
+  // 잠긴 영상을 아직 열지 못한 화면에서는 대기 화면을 둔 채 노래만 틀고, 열리면 그 자리부터 영상으로 바뀐다
+  if (s.held && !opened(s.video.src)) s = { ...s, scene: 'wait', video: null, song: s.video.song && { ...s.video, src: s.video.song, n: 'song' } };
   // 0시에 바로 나올 영상은 기다리는 동안 미리 받아 둔다
   const up = s.up || s.video?.next?.src || state.after?.src || (t > NEW_YEAR - 600e3 && firstAfter(state)) || null;
-  const vkey = JSON.stringify([up, s.scene, s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended, s.scene]]);
+  if (!$('enter').open) for (const v of state.list) if (v.key) stash(v);
+  const vkey = JSON.stringify([up, s.scene, s.scene === 'video' ? s.video : s.song, s.showing && [s.card, s.ended, s.scene]]);
   if (vkey !== shownVideo) {
     shownVideo = vkey;
     drawDeck(s);
     $('app').classList.toggle('film', !!s.showing); people.fit();
-    stagePlayer.set(s.scene === 'video' ? s.video : null);
+    stagePlayer.set(s.scene === 'video' ? s.video : s.song || null);
     stagePlayer.next(up);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
     host?.state(s, state);
@@ -237,7 +247,7 @@ function draw() {
     const end = c.start + c.seconds * 1000;
     if (t >= end) phase = 'done';
     else if (t >= c.start) { phase = 'count'; n = Math.ceil((end - t) / 1000); }
-    else if (c.start - t <= 5000) phase = 'ready';
+    else if (c.start - t <= 5000 && !s.held) phase = 'ready';
   }
   const happy = (phase === 'done' && !s.auto) || (s.scene === 'happy' && !phase);
   const key = c?.start;
@@ -264,7 +274,7 @@ function draw() {
   stagePlayer.volume(film ? s.volume ?? 1 : 1);
   sound(film && !s.ended ? { t: elapsed(s.show, t), phase: s.reel?.phase || 'stay', card: s.card, into: s.reel?.t ?? 9, rise: s.veil, voice: s.voice, playing: s.show.playing, level: s.deck.music ?? 1 } : null);
 
-  const drums = rush(phase === 'count' || phase === 'ready' ? (c.start - t) / 1000 + c.seconds : null);
+  const drums = rush(c && t >= c.start - 5000 && t < c.start + c.seconds * 1000 ? (c.start - t) / 1000 + c.seconds : null);
   if (n !== lastN) {
     lastN = n;
     const el = $('count-num');
