@@ -1,0 +1,56 @@
+/* 10대 뉴스 모션 자막. root 는 크기와 position 이 정해진 상자여야 한다. */
+.reel { container-type: size; position: absolute; inset: 0; overflow: hidden; color: #fff; background: #0b1030; font-family: var(--text); word-break: keep-all; z-index: 2; --ease: cubic-bezier(.16, 1, .3, 1); }
+.reel .rbg { position: absolute; inset: -20%; background: repeating-linear-gradient(115deg, #0000 0 9cqw, rgb(91 120 201 / .16) 9cqw 9.5cqw); animation: rdrift 14s linear infinite; }
+@keyframes rdrift { to { transform: translateX(10.5cqw); } }
+.reel .rcard { position: absolute; inset: 0; display: flex; align-items: center; gap: 5cqw; padding: 4cqh 6cqw 8cqh; }
+.reel .rcard.cover { flex-direction: column; justify-content: center; text-align: center; gap: 2cqh; }
+/* 화면을 가르는 색 띠 */
+.reel .rwipe { position: absolute; inset: 0; background: #ff6b3d; animation: rwipe .95s var(--ease) both; z-index: 2; }
+.reel .rwipe.two { background: #5b78c9; animation-delay: .12s; z-index: 1; }
+@keyframes rwipe { from { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } to { clip-path: polygon(118% 0, 118% 0, 100% 100%, 100% 100%); } }
+.reel .rbig { flex: none; overflow: hidden; }
+.reel .rbigi { font: 700 min(30cqw, 62cqh)/.95 var(--display); color: #ffa07c; font-variant-numeric: tabular-nums; animation: rrise 1s .35s var(--ease) both; }
+.reel .rtext { min-width: 0; flex: 1; }
+.reel .rdate { font-size: clamp(14px, 4.4cqh, 30px); font-weight: 600; color: #ffc9b3; animation: rfade .6s .7s both; }
+.reel .rtitle { font: 700 clamp(22px, min(6cqw, 11cqh), 84px)/1.28 var(--display); text-wrap: balance; }
+.reel .cover .rtitle { font-size: clamp(28px, min(8.4cqw, 17cqh), 120px); }
+.reel .rcard .rwi { animation-duration: .9s; animation-name: rrise; }
+.reel .rcard .rtitle { animation: rfade .01s .4s both; }
+.reel .rw { display: inline-block; overflow: hidden; vertical-align: top; }
+.reel .rwi { display: inline-block; animation: rrise .65s var(--ease) both; }
+.reel .hl { color: #ffa07c; }
+@keyframes rrise { from { transform: translateY(105%); } }
+@keyframes rfade { from { opacity: 0; } }
+/* 숫자와 그림 */
+.reel .rfig { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; margin-top: 2cqh; animation: rfade .5s 1s both; }
+.reel .rn { font: 700 clamp(30px, min(9cqw, 17cqh), 130px)/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.reel .ru { font: 700 clamp(18px, min(4cqw, 8cqh), 56px) var(--display); }
+.reel .rl { flex-basis: 100%; font-size: clamp(14px, 4cqh, 26px); color: #c9cfea; }
+.reel .rbar { width: 10cqw; height: 3px; align-self: center; background: #ff6b3d; transform-origin: left; animation: rgrow 1.4s 1s var(--ease) both; }
+@keyframes rgrow { from { transform: scaleX(0); } }
+.reel .rfig svg { width: min(100%, 76cqh); overflow: visible; }
+.reel .rfig polyline { fill: none; stroke: #ff6b3d; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; animation: rdraw 1.6s 1s ease-in-out both; }
+@keyframes rdraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.reel .rfig circle { fill: #fff; } .reel .rfig text { fill: #fff; font: 700 15px var(--text); }
+.reel .rfig g { animation: rfade .4s both; }
+.reel .glitch { position: relative; }
+.reel .glitch::before, .reel .glitch::after { content: attr(data-t); position: absolute; left: 0; top: 0; font: 700 clamp(30px, min(9cqw, 17cqh), 130px)/1.1 var(--display); color: #ff6b3d; clip-path: inset(20% 0 55%); opacity: 0; animation: rglitch .28s 1.9s steps(3) 5; }
+.reel .glitch::after { color: #7fb0ff; clip-path: inset(60% 0 12%); animation-direction: reverse; }
+@keyframes rglitch { from { opacity: .9; transform: translateX(-9px); } to { opacity: .9; transform: translateX(9px); } }
+/* 클립: 영상 아래 띠에만 자막을 둔다 */
+.reel .rlower { position: absolute; inset: 0; padding: 6px 4cqw 9px; display: flex; flex-direction: column; justify-content: center; gap: 3px; border-top: 3px solid #ff6b3d; animation: rslide .7s var(--ease) both; }
+.reel .rlower:has(.still) { animation: none; }
+@keyframes rslide { from { transform: translateY(100%); } }
+.reel .rhead { display: flex; align-items: baseline; gap: 10px; }
+.reel .rno { flex: none; background: #ff6b3d; color: #1b0a02; font: 700 clamp(15px, 2cqw, 24px)/1.35 var(--display); padding: 0 .5em; font-variant-numeric: tabular-nums; }
+.reel .rlower .rtitle { font-size: clamp(17px, 2.6cqw, 32px); }
+.reel .still .rwi { animation: none; }
+.reel .rline { font-size: clamp(14px, 1.95cqw, 25px); line-height: 1.4; font-weight: 500; text-wrap: pretty; }
+.reel .rdots { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; display: flex; gap: 3px; z-index: 3; }
+.reel .rdots > * { flex: 1; background: rgb(255 255 255 / .2); } .reel .rdots .on { background: #ff6b3d; }
+@media (prefers-reduced-motion: reduce) { .reel, .reel *, .reel *::before, .reel *::after { animation: none !important; } .reel .rwipe { display: none; } }
+/* 브리핑: 카드 아래에 앵커의 말이 한 문장씩 */
+.reel .rcard:not(.cover) .rwipe { display: none; }
+.reel.card { animation: rfade .5s both; }
+.reel .rcard.told { padding-bottom: max(70px, 21cqh); }
+.reel .rbrief { position: absolute; inset: auto 0 0; min-height: max(62px, 17cqh); display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 5cqw 12px; background: linear-gradient(#0000, rgb(5 8 26 / .85) 35%); font-size: clamp(15px, min(2.3cqw, 5cqh), 30px); font-weight: 600; line-height: 1.4; text-wrap: balance; }
