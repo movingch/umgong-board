@@ -2,6 +2,7 @@ import { rpc, handler } from './_db.js';
 
 export default handler(async ({ pass, action, data }) => {
   const p_pass = String(pass || '');
+  if (action === 'deck') return rpc('ny_deck', { p_pass, p: data || {} });
   if (action !== 'lookup') return rpc('ny_host', { p_pass, p_action: String(action || ''), p: data || {} });
 
   // 유튜브 제목과, 다른 사이트에서 틀 수 있는 영상인지 확인

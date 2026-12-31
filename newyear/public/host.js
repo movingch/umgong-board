@@ -82,6 +82,37 @@ export function init(pass, now) {
   const controls = h('div', {}, row(pp, back, fwd, btn('영상 내리기', () => act('scene', { scene: 'wait' }))), seekRow);
   controls.style.marginTop = '12px';
 
+  /* 10대 뉴스 */
+  const go = (card) => act('deck', { card });
+  const prev = btn('이전', () => go(s.card - 1)), next = btn('다음', () => go(s.scene === 'deck' ? s.card + 1 : 0), 'go');
+  const cover = btn('표지부터 시작', () => go(-1), 'go');
+  const off = btn('뉴스 내리기', () => act('scene', { scene: 'wait' }));
+  const dinfo = h('p', { className: 'hint' }), dlist = h('ul');
+  const edits = h('div'), editor = h('details', {}, h('summary', { textContent: '문구 고치기' }), edits);
+  const field = (tag, label, value, rows) => { const e = h(tag, { value: value ?? '' }); if (rows) e.rows = rows; e.setAttribute('aria-label', label); e.placeholder = label; return e; };
+  editor.ontoggle = () => {
+    if (!editor.open || !s?.deck) return;
+    const f = s.deck.items.map((it) => ({ it, title: field('input', '제목', it.title), body: field('textarea', '설명', it.body, 3) }));
+    edits.replaceChildren(...f.map((x) => h('div', { className: 'edit' }, h('b', { textContent: `${x.it.no}번` }), x.title, x.body)),
+      row(btn('고친 문구 저장', () => act('deck', { deck: { ...s.deck, items: f.map((x) => ({ ...x.it, title: x.title.value.trim(), body: x.body.value.trim() })) } }, '저장했어요.'), 'go')));
+    edits.lastChild.style.marginTop = '10px';
+  };
+  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), row(cover, prev, next, off), dinfo, dlist, editor);
+  let deckKey = '';
+  function drawNews() {
+    news.hidden = !s.deck;
+    if (!s.deck) return;
+    const on = s.scene === 'deck', n = s.deck.items.length;
+    cover.hidden = on; prev.hidden = off.hidden = next.hidden = !on;
+    prev.disabled = s.card < 0; next.disabled = s.card >= n - 1;
+    const after = s.deck.items[on ? s.card + 1 : 0];
+    dinfo.textContent = after ? `다음 화면: ${after.no}번 ${after.title}` : '마지막 뉴스예요.';
+    const key = JSON.stringify([s.deck, on && s.card]);
+    if (key === deckKey) return;
+    deckKey = key;
+    dlist.replaceChildren(...s.deck.items.map((it, i) => h('li', { className: on && s.card === i ? 'on' : '' }, h('span', { textContent: `${it.no}. ${it.title}` }), btn('띄우기', () => go(i)))));
+  }
+
   /* 채팅 관리 */
   const lock = btn('', () => act('chat', { open: !s.chatOpen }));
   const people = h('ul');
@@ -100,6 +131,7 @@ export function init(pass, now) {
   panel.append(
     sec('카운트다운', row(secs, h('span', { textContent: '초' }), start, arm, stop), cinfo),
     sec('영상', row(url, add), h('label', { className: 'row hint' }, live, '유튜브 실시간 방송이에요'), controls, items),
+    news,
     sec('화면', text, row(textB, waitB, happyB)),
     sec('채팅 관리', row(lock, who, wipe), people),
   );
@@ -119,6 +151,7 @@ export function init(pass, now) {
       waitB.setAttribute('aria-pressed', s.scene === 'wait'); happyB.setAttribute('aria-pressed', s.scene === 'happy'); textB.setAttribute('aria-pressed', s.scene === 'notice');
       controls.hidden = !s.video;
       if (s.video) { pp.textContent = s.video.playing ? '일시정지' : '이어서 재생'; seekRow.hidden = back.hidden = fwd.hidden = !!s.video.live; }
+      drawNews();
       items.replaceChildren(...s.list.map((v, i) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
         h('span', { textContent: v.title + (v.live ? ' (실시간)' : '') }),
         btn('모두에게 틀기', () => act('play', { video: v }), 'go'),

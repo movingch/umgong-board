@@ -160,13 +160,14 @@ function draw() {
   const happy = phase === 'done' || (state.scene === 'happy' && !phase);
   const key = c?.start;
 
-  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy);
+  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || state.scene === 'deck');
   $('count').hidden = phase !== 'ready' && phase !== 'count';
   $('count-ready').hidden = phase !== 'ready';
   $('happy').hidden = !happy;
   $('wait').hidden = happy || !!phase || state.scene !== 'wait';
   $('notice').hidden = happy || phase === 'ready' || phase === 'count' || state.scene !== 'notice';
   $('notice-text').textContent = state.notice;
+  $('deck').hidden = happy || phase === 'ready' || phase === 'count' || state.scene !== 'deck';
   $('video').hidden = happy || state.scene !== 'video';
 
   if (n !== lastN) {
@@ -196,6 +197,22 @@ function draw() {
   $('left-label').textContent = left ? '2027년까지 남은 시간' : '새해 복 많이 받으세요';
   host?.draw(t);
 }
+let shown = '';
+function drawDeck(s) {
+  if (s.scene !== 'deck' || !s.deck) { shown = ''; return; }
+  const items = s.deck.items, it = items[s.card], key = s.card + JSON.stringify(it || s.deck.title);
+  if (key === shown) return;
+  shown = key;
+  const d = $('deck');
+  d.classList.toggle('cover', !it);
+  $('deck-no').textContent = it ? it.no : '';
+  $('deck-date').textContent = it?.date || '';
+  $('deck-title').textContent = it ? it.title : s.deck.title;
+  $('deck-body').textContent = it?.body || '';
+  $('deck-src').textContent = it?.src ? `출처 ${it.src}` : '';
+  $('deck-page').textContent = it ? `${s.card + 1} / ${items.length}` : '';
+  d.classList.remove('turn'); void d.offsetWidth; d.classList.add('turn');
+}
 export function apply(s) {
   state = s;
   const closed = !s.chatOpen && !isHost;
@@ -204,6 +221,7 @@ export function apply(s) {
   $('body').placeholder = closed ? '지금은 채팅이 잠시 닫혀 있어요' : '메시지를 입력하세요';
   $('quick').hidden = closed;
   stagePlayer.set(s.scene === 'video' ? s.video : null);
+  drawDeck(s);
   host?.state(s);
   draw();
 }

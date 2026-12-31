@@ -117,3 +117,19 @@ end $$;
 
 revoke all on function public.ny_feed(), public.ny_ping(text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) from public;
 grant execute on function public.ny_feed(), public.ny_ping(text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) to anon;
+
+-- 10대 뉴스처럼 한 장씩 넘기는 화면. card는 0부터, -1이면 표지.
+create or replace function public.ny_deck(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r jsonb; s jsonb;
+begin
+  r := public.ny_host(p_pass, case when p ? 'card' then 'scene' else 'auth' end, '{"scene":"deck"}');
+  if r ? 'error' then return r; end if;
+  if p ? 'deck' and length((p->'deck')::text) > 20000 then return '{"error":"length"}'; end if;
+  update ny.room set updated_at = now(), state = state
+    || case when p ? 'deck' then jsonb_build_object('deck', p->'deck') else '{}' end
+    || case when p ? 'card' then jsonb_build_object('card', (p->>'card')::int) else '{}' end
+  where id = 1 returning state into s;
+  return jsonb_build_object('ok', true, 'state', s);
+end $$;
+revoke all on function public.ny_deck(text, jsonb) from public;
+grant execute on function public.ny_deck(text, jsonb) to anon;

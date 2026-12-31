@@ -17,7 +17,7 @@ button { cursor: pointer; border: 0; touch-action: manipulation; }
 
 #app { height: var(--vh, 100dvh); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 #left { min-width: 0; }
-#stage { position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; color: #fff; background: var(--night); transition: --dawn 1.2s ease-out; }
+#stage { container-type: size; position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; color: #fff; background: var(--night); transition: --dawn 1.2s ease-out; }
 #app.tall #stage { aspect-ratio: auto; height: min(56vw + 120px, 52dvh); }
 
 /* 하늘: 밤이 깊을수록 해가 올라오고, 0시에 떠오른다 */
@@ -34,6 +34,20 @@ button { cursor: pointer; border: 0; touch-action: manipulation; }
 .sub { font-size: clamp(14px, 2.2vw, 20px); opacity: .9; }
 #notice-text { font: 500 clamp(20px, 4.6vw, 46px)/1.5 var(--display); white-space: pre-line; text-wrap: balance; max-height: 100%; overflow: auto; }
 #notice { background: rgb(11 16 48 / .55); }
+#deck { background: rgb(11 16 48 / .5); flex-direction: row; gap: clamp(14px, 4vw, 56px); text-align: left; padding: 4% 6% 15%; }
+#deck-no { flex: none; font: 700 clamp(64px, min(18cqw, 40cqh), 240px)/.95 var(--display); color: #ffa07c; }
+#deck-text { min-width: 0; max-width: 62cqw; }
+#deck-date { font-size: clamp(14px, 1.6vw, 22px); font-weight: 600; color: #ffc9b3; }
+#deck-title { font: 700 clamp(22px, min(6cqw, 9.5cqh), 60px)/1.32 var(--display); text-wrap: balance; margin: 4px 0 10px; }
+#deck-body { font-size: clamp(15px, min(3cqw, 5cqh), 28px); line-height: 1.55; }
+#deck-src { font-size: 13px; color: #c9cfea; margin-top: 8px; }
+#deck p:empty { display: none; }
+#deck.cover { justify-content: center; text-align: center; }
+#deck.cover #deck-title { font-size: clamp(30px, min(9cqw, 18cqh), 96px); }
+#deck-page { position: absolute; right: 16px; bottom: 10px; font-size: 14px; z-index: 1; }
+#deck.turn #deck-no, #deck.turn #deck-text { animation: turn .55s cubic-bezier(.2, .8, .3, 1) both; }
+#deck.turn #deck-text { animation-delay: .12s; }
+@keyframes turn { from { opacity: 0; translate: 0 18px; } }
 #video { padding: 0; background: #000; }
 #video iframe, #video video { width: 100%; height: 100%; border: 0; object-fit: contain; }
 #sound { position: absolute; left: 50%; bottom: 14%; translate: -50%; background: var(--sun); color: #1b0a02; font-weight: 700; padding: 12px 24px; border-radius: 99px; z-index: 3; }
@@ -120,6 +134,9 @@ button:disabled { opacity: .45; cursor: default; }
 #panel li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 #panel li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #panel li.on span { font-weight: 700; color: var(--sun-deep); }
+#panel details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+#panel summary { cursor: pointer; font-weight: 600; }
+#panel .edit { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 #toast { position: fixed; left: 50%; bottom: 24px; translate: -50%; background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 10px; z-index: 20; max-width: calc(100vw - 32px); }
 .host-mode #quick { display: none; }
 
@@ -143,4 +160,4 @@ button:disabled { opacity: .45; cursor: default; }
   .host-mode #happy .big { font-size: 24dvh; }
   .host-mode #panel { grid-template-columns: 1fr 1fr; align-items: start; padding: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { #count-num.beat { animation: none; } #stage { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #count-num.beat, #deck.turn * { animation: none !important; } #stage { transition: none; } }
