@@ -150,7 +150,7 @@ export function init(pass, now) {
       items.replaceChildren(...s.list.map((v) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
         h('span', { textContent: v.title + (v.live ? ' (실시간)' : '') }),
         btn('모두에게 틀기', () => act('play', { video: v }), 'go'),
-        ...(v.dur ? [afterB(v)] : [])))));
+        ...(v.dur ? [afterB(v)] : []))));
     },
     draw(t) {
       if (!s) return;
