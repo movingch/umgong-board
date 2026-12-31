@@ -6,7 +6,7 @@ export function pretend(s, action, p, t) {
   switch (action) {
     case 'plan': return { ...s, plan: p.plan };
     case 'deck': return { ...s, ...(p.deck && { deck: p.deck }) };
-    case 'run': return { ...s, scene: 'wait', video: null, run: { id: p.id, off: Math.max(0, p.off || 0), playing: p.playing !== false, at: p.at ?? t } };
+    case 'run': return { ...s, scene: 'wait', video: null, run: { id: p.id, off: Math.max(0, p.off || 0), playing: p.playing !== false, at: p.at ?? t, ...(p.till && { till: p.till }) } };
     case 'show': return { ...off(s), scene: 'show', video: null, show: { off: Math.max(0, p.off || 0), playing: !!p.playing, at: t } };
     case 'scene': return { ...off(s), scene: p.scene, ...('notice' in p && { notice: p.notice }), ...(p.scene !== 'video' && { video: null }) };
     case 'play': return { ...off(s), scene: 'video', video: { ...p.video, n: t, playing: true, pos: 0, at: t + 1500 } };

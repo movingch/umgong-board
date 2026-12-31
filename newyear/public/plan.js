@@ -1,6 +1,6 @@
 // 운영자 타임라인: 순서를 넣고 빼고 옮기며, 몇 시에 시작해 얼마나 걸리는지 보여 준다. 다음 순서로 넘기는 것은 운영자가 한다.
 import { elapsed, total } from './show.js';
-import { NEW_YEAR, CHEER, GAP, planOf, startOf, lead, fileOf, nameOf, lenOf, runAt, holdOf } from './run.js';
+import { NEW_YEAR, CHEER, GAP, planOf, startOf, lead, fileOf, nameOf, lenOf, runAt, holdOf, armed } from './run.js';
 
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const btn = (textContent, onclick, className = '') => h('button', { type: 'button', textContent, onclick, className });
@@ -41,7 +41,7 @@ export function schedule(s, t, videoAt) {
 
 export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, playFile, startCount, countLen, afterButton }) {
   // s 는 지금 보이는 화면, raw 는 저장된 상태. pick 은 고른 순서, cursor 는 쉬는 동안 옮겨 둔 시작 위치
-  let s = null, raw = null, key = '', toolKey = '', last = 0, rows = [], sch = null, pick = null, cursor = null, lift = null, slide = null, tap = {}, before = '';
+  let s = null, raw = null, key = '', toolKey = '', last = 0, rows = [], sch = null, pick = null, cursor = null, lift = null, slide = null, fixed = 0, tap = {}, before = '';
   const chain = (v, plan = planOf(s)) => {
     // 뒤 순서에 '이어서 자동'이 켜져 있으면 그 영상을 달아 보낸다
     const i = plan.items.findIndex((x) => x.src === v.src), x = i >= 0 && plan.items[i + 1], f = x?.auto && x.kind === 'file' && fileOf(s, x);
@@ -49,12 +49,16 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     return f ? { ...own, next: chain(f, plan) } : own;
   };
   const at = () => raw?.run ? runAt(raw, now()) : {};
-  const seek = (id, off = 0, playing = true, when) => id && act('run', { id, off: Math.round(off * 100) / 100, playing, ...(when && { at: Math.round(when) }) });
+  const seek = (id, off = 0, playing = true, when) => id && act('run', { id, off: Math.round(off * 100) / 100, playing, ...(when && { at: Math.round(when) }), ...till(id, off, playing) });
+  // 지금 튼 것이 카운트다운 앞 순서까지 끝나는 시각. 자동 시작 시각에 아직 나오는 중인지 가릴 때 쓴다
+  const till = (id, off, playing) => { const l = items(), i = l.findIndex((x) => x.id === id), k = countAt(); return playing && i >= 0 && i < k ? { till: Math.round(now() + lead(s, l.slice(i, k)) - off * 1000) } : {}; };
   const save = async (plan, done) => {
     // 전체 플레이 중에 순서를 바꿔도 지금 나오는 것은 그대로 이어지게, 먼저 지금 순서를 기준으로 삼는다
     const w = at(), on = w.x?.id || (w.hold && planOf(s).items[w.i].id);
     if (on && !plan.items.some((x) => x.id === on)) return void toast('지금 나오는 순서는 뺄 수 없어요.');
     if (on && on !== raw.run.id) await seek(on, w.e, w.hold || w.playing);
+    if (plan.gap !== undefined) plan.start = Math.round(startOf({ ...s, plan }));
+    if (now() >= plan.start) delete plan.auto;   // 지나간 시각으로는 다시 시작하지 않는다
     const r = await act('plan', { plan }, done), a = s.after && chain(s.after, plan);
     if (r && a && JSON.stringify(a) !== JSON.stringify(s.after)) await act('after', { after: a });
     return r;
@@ -110,8 +114,8 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     if (!items().length) return toast('순서를 먼저 넣어 주세요.');
     before = JSON.stringify(items()); cursor = null;
     rehearsal.start(firstAt());
-    const { now: _, at: __, began: ___, ...plan } = planOf(s);
-    await act('scene', { scene: 'wait' }); await act('count', { seconds: countLen(), until: NEW_YEAR }); await act('plan', { plan });
+    const { now: _, at: __, began: ___, auto, ...plan } = planOf(s);
+    await act('plan', { plan }); await act('scene', { scene: 'wait' }); await act('count', { seconds: countLen(), until: NEW_YEAR });
     await simTo(0, 0); draw(now(), true);
   }
   function simEnd() {
@@ -139,6 +143,11 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     const day = +begin.value.slice(0, 2) >= 12 ? '2026-12-31' : '2027-01-01';
     edit((_, p) => { p.start = Date.parse(`${day}T${begin.value}:00+09:00`); again(p); delete p.gap; }, '시작 시각을 바꿨어요.');
   } });
+  const self = btn('자동 시작', () => {
+    const on = !!planOf(s).auto, from = startOf(s);
+    if (!on && now() > from - 3000) return toast('시작 시각이 이미 지났어요. 전체 플레이를 눌러 주세요.');
+    edit((_, p) => { if (on) delete p.auto; else p.auto = true; }, on ? '자동 시작을 껐어요. 전체 플레이를 직접 눌러 주세요.' : `${clockOf(from)}에 저절로 시작해요.`);
+  });
   // 카운트다운 앞 간격을 정하면 시작 시각은 저절로 셈한다. 영상이 끝까지 나오도록 적어도 10초는 둔다
   const again = (p) => { delete p.now; delete p.at; delete p.began; };
   const part = (max, name) => { const e = h('input', { type: 'number', min: 0, max, inputMode: 'numeric', onfocus: () => e.select(), onkeydown: (k) => { if (k.key === 'Enter') e.blur(); } }); e.setAttribute('aria-label', `카운트다운 앞 간격 ${name}`); return e; };
@@ -310,10 +319,15 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     if (!gap.hidden) { gap.style.flexGrow = Math.min(room, 240); gap.lastChild.textContent = said(Math.max(1, x)); }
     spare.classList.toggle('late', x !== null && x < 0);
     spare.textContent = x === null ? `마지막 순서가 ${clockOf(sch.end)}에 끝나요.` : x < 0 ? `순서가 카운트다운보다 ${said(x)} 길어요. 시작을 당기거나 순서를 빼 주세요.` : `카운트다운까지 ${said(x)} 여유가 있어요.`;
-    if (auto && x !== null && !raw.run && t < from) spare.textContent = `${clockOf(from)}에 전체 플레이를 누르면 카운트다운 ${said(plan.gap)} 전에 앞 순서가 모두 끝나요.`;
+    const ready = armed(s) && t < plan.start;
+    self.hidden = simOn || !plan.items.length; self.textContent = plan.auto ? '✓ 자동 시작' : '자동 시작'; self.setAttribute('aria-pressed', !!plan.auto);
+    // 영상 길이나 카운트다운 길이가 바뀌어 시작 시각이 달라졌으면 저장된 시각도 맞춘다
+    if (ready && auto && !simOn && Math.abs(from - plan.start) > 1 && t < plan.start - 3000 && Date.now() - fixed > 5000) { fixed = Date.now(); edit(() => {}); }
+    if (ready && x !== null && x >= 0 && !(raw.run && !w.end && !w.hold)) spare.textContent = `${clockOf(plan.start)}에 저절로 시작해요. 앞 순서가 끝나고 카운트다운까지 ${said(x)} 남아요.`;
+    else if (auto && x !== null && !raw.run && t < from) spare.textContent = `${clockOf(from)}에 전체 플레이를 누르면 카운트다운 ${said(plan.gap)} 전에 앞 순서가 모두 끝나요.`;
     else if (auto && x >= 0 && !raw.run && t < NEW_YEAR && sch.out.every((r) => r.state === 'wait')) { spare.classList.add('late'); spare.textContent = `시작할 시각이 ${said((t - from) / 1000)} 지났어요. 지금 시작하면 간격이 ${said(x)}예요.`; }
     // 전체 플레이가 아니면 예약이 없을 때 0시에 아무 일도 일어나지 않는다
-    if (!simOn && countAt() >= 0 && t > NEW_YEAR - 3600e3 && t < NEW_YEAR && !(s.count && s.count.start + s.count.seconds * 1000 > t)) {
+    if (!simOn && !ready && countAt() >= 0 && t > NEW_YEAR - 3600e3 && t < NEW_YEAR && !(s.count && s.count.start + s.count.seconds * 1000 > t)) {
       spare.classList.add('late'); spare.textContent = "0시 카운트다운이 예약되어 있지 않아요. 아래에서 '0시에 맞춰 예약'을 눌러 주세요.";
     }
     const live = raw.run && !w.end;
@@ -329,7 +343,7 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     // 본 순서 시각이 다가오면 시뮬레이션을 스스로 끝낸다
     if (simOn && rehearsal.real() > startOf(rehearsal.saved()) - 60e3 && rehearsal.real() < NEW_YEAR + 1800e3) { rehearsal.stop(); toast('본 순서 시작이 가까워 시뮬레이션을 끝냈어요.'); }
   }
-  const el = h('section', { id: 'plan' }, h('div', { className: 'row deckbar' }, h('h2', { textContent: '오늘 순서' }), all, rest, sim, skip, h('div', { className: 'row times' }, h('label', { className: 'row hint' }, '시작 시각', begin), gapRow)), note,
+  const el = h('section', { id: 'plan' }, h('div', { className: 'row deckbar' }, h('h2', { textContent: '오늘 순서' }), all, rest, sim, skip, h('div', { className: 'row times' }, h('label', { className: 'row hint' }, '시작 시각', begin), self, gapRow)), note,
     track, h('div', { className: 'row under' }, tools, info, spare), h('div', { className: 'row under' }, free, adds), h('p', { className: 'hint', textContent: '칸을 한 번 누르면 고르고, 두 번 누르면 바로 시작해요. 잡아서 옆으로 끌면 순서가 바뀌어요. 위의 막대를 끌면 진행 위치가 옮겨지고 참여자 화면도 함께 움직여요.' }));
   return { el, mark, draw, chain, at, seek, toggle, state(next, saved) { s = next; raw = saved; draw(now(), true); } };
 }

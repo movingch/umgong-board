@@ -2,7 +2,7 @@ import { player, stash, opened } from './player.js';
 import { fireworks, tick, chord, unlock, audio } from './fx.js';
 import { sound, loadSound, rush } from './music.js';
 import { showView, elapsed, total } from './show.js';
-import { runView, held, holdOf, firstAfter, CHEER, GAP, NEW_YEAR } from './run.js';
+import { runView, held, holdOf, armed, fired, firstAfter, CHEER, GAP, NEW_YEAR } from './run.js';
 import { mountReel } from './news-reel.js';
 import { pickPhoto, doodle, picture } from './pic.js';
 import { crowd } from './crowd.js';
@@ -226,16 +226,18 @@ const reel = mountReel($('reel')), strip = mountReel($('strip'));
 let shownVideo;
 // 대기 화면이 떠 있는 동안 되풀이되는 노래. 모든 화면이 같은 자리를 듣는다
 const REST = { src: '/media/wait-loop.mp3', kind: 'file', loop: true, n: 'rest', dur: 192.552, playing: true, pos: 0, at: NEW_YEAR - 864e5 };
-// 노래를 얼마나 크게 틀지(0은 틀지 않음). 카운트다운이나 곧 이어질 영상 앞에서 4초 동안 잦아든다
+// 노래를 얼마나 크게 틀지(0은 틀지 않음). 자동 시작, 카운트다운, 곧 이어질 영상 앞에서 4초 동안 잦아든다
 function resting(s, t) {
   const c = state.count, v = holdOf(state);
   if (s.scene !== 'wait' || s.song) return 0;
-  if (!c || t >= c.start + c.seconds * 1000) return 1;
+  const next = armed(state) ? state.plan.start - 500 : Infinity, soft = (end) => Math.max(0, Math.min(1, (end - t) / 4000));
+  if (!c || t >= c.start + c.seconds * 1000) return soft(next);
   const end = v && c.start + c.seconds * 1000 === NEW_YEAR ? c.start - v.dur * 1000 - 1500 : c.start - 5000;
-  return Math.max(0, Math.min(1, (end - t) / 4000));
+  return soft(Math.min(end, next));
 }
 function draw() {
   if (!state) return;
+  if (armed(state) && fired(state, now()) !== state) return apply(state);
   const t = now(), c = state.count; let s = view(t);
   // 잠긴 영상을 아직 열지 못한 화면에서는 대기 화면을 둔 채 노래만 틀고, 열리면 그 자리부터 영상으로 바뀐다
   if (s.held && !opened(s.video.src)) s = { ...s, scene: 'wait', video: null, song: s.video.song && { ...s.video, src: s.video.song, n: 'song' } };
@@ -347,7 +349,7 @@ function obey(s) {
 }
 export function apply(s) {
   obey(s);
-  state = s;
+  state = s = fired(s, now());
   if (s.deck?.items.some((it) => it.clip)) loadSound(s.deck);
   const closed = !s.chatOpen && !isHost;
   $('body').disabled = face.disabled = $('send').disabled = closed;
@@ -375,7 +377,7 @@ async function poll() {
     $('online').textContent = `${Math.max(d.online, 1)}명 함께하는 중`;
     // 운영자가 방금 누른 결과를, 그보다 오래된 응답이 덮지 않게 한다
     if (ghost) { if (started > localUntil) ghost.real = d.state; }
-    else if (started > localUntil && JSON.stringify(d.state) !== JSON.stringify(state)) apply(d.state);
+    else if (started > localUntil && JSON.stringify(fired(d.state, now())) !== JSON.stringify(state)) apply(d.state);
     if (fresh > 2) status('');
     fresh = 0;
   } catch { if (++fresh === 3) status('연결이 끊겨 다시 잇는 중이에요.', true); }

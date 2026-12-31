@@ -35,7 +35,20 @@ $$ select (extract(epoch from t) * 1000)::bigint $$;
 -- 기기 번호는 본인 확인에 쓰므로, 화면에는 되돌릴 수 없는 짧은 표시만 보낸다.
 create or replace function ny.key(d text) returns text language sql immutable set search_path = '' as $$ select left(md5(d), 10) $$;
 
+-- 자동 시작: plan.auto 가 켜져 있고 plan.start 가 지났으면 전체 플레이로 바꾼다. 누가 화면을 읽든 한 번만 일어난다(public/run.js 의 fired 와 같은 값).
+-- 1798729200000 = 2027-01-01 0시. 운영자가 먼저 눌러 아직 나오는 중(run.till)이면 그대로 둔다.
+create or replace function ny.fire() returns void language sql volatile set search_path = '' as $$
+  update ny.room set updated_at = now(), state = state || jsonb_build_object('plan', (state->'plan') - 'auto') ||
+    case when coalesce((state->'run'->>'playing')::boolean, false) and coalesce((state->'run'->>'till')::numeric, 0) > (state->'plan'->>'start')::numeric then '{}'
+    else jsonb_build_object('scene', 'wait', 'video', null,
+      'count', jsonb_build_object('seconds', coalesce((state->'count'->>'seconds')::int, 10), 'start', 1798729200000 - coalesce((state->'count'->>'seconds')::int, 10) * 1000),
+      'run', jsonb_build_object('id', state->'plan'->'items'->0->>'id', 'off', 0, 'playing', true, 'at', (state->'plan'->>'start')::bigint)) end
+  where id = 1 and state->'plan'->'auto' = 'true' and jsonb_array_length(state->'plan'->'items') > 0
+    and ny.ms(clock_timestamp()) >= (state->'plan'->>'start')::numeric and ny.ms(clock_timestamp()) < 1798729190000
+$$;
+
 create or replace function public.ny_feed() returns jsonb language sql volatile security definer set search_path = '' as $$
+  select ny.fire();
   select jsonb_build_object(
     'state', (select state from ny.room where id = 1),
     'online', (select count(*) from ny.people where seen > now() - interval '75 seconds'),
@@ -74,6 +87,7 @@ create or replace function public.ny_host(p_pass text, p_action text, p jsonb de
 declare s jsonb; t bigint := ny.ms(clock_timestamp()); v jsonb; c jsonb; v_dev text; r jsonb;
 begin
   if not exists (select 1 from ny.config where pass_hash = extensions.crypt(p_pass, pass_hash)) then return '{"error":"pass"}'; end if;
+  perform ny.fire();
   if p_action = 'auth' then return '{"ok":true}'; end if;
 
   if p_action = 'say' then
@@ -252,7 +266,7 @@ begin
   if length(p->>'id') not between 1 and 200 or length(p->>'id') is null then return '{"error":"length"}'; end if;
   update ny.room set updated_at = now(), state = state || jsonb_build_object('scene', 'wait', 'video', null, 'run', jsonb_build_object(
     'id', p->>'id', 'off', greatest(0, coalesce((p->>'off')::numeric, 0)), 'playing', v_play,
-    'at', ny.ms(clock_timestamp()) + case when v_play then 800 else 0 end)) where id = 1 returning state into s;
+    'at', ny.ms(clock_timestamp()) + case when v_play then 800 else 0 end) || case when p ? 'till' then jsonb_build_object('till', (p->>'till')::bigint) else '{}' end) where id = 1 returning state into s;
   return jsonb_build_object('ok', true, 'state', s);
 end $$;
 revoke all on function public.ny_run(text, jsonb) from public;
