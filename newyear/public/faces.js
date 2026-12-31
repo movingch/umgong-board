@@ -1,55 +1,80 @@
-// 참여자 캐릭터. 화면과 서버에는 "sheep-joy"처럼 캐릭터와 표정만 오간다.
+// 참여자 캐릭터. 화면과 서버에는 "baby-joy"처럼 캐릭터와 표정만 오간다.
 const K = '#2a2f55';
 const ln = (d, w = 3, c = K, f = 'none') => `<path d="${d}" fill="${f}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const c = (x, y, r, f, s = 0) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"${s ? ` stroke="${K}" stroke-width="${s}"` : ''}/>`;
 const e = (x, y, rx, ry, f, s = 0, t = '') => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}"${s ? ` stroke="${K}" stroke-width="${s}"` : ''}${t && ` transform="rotate(${t} ${x} ${y})"`}/>`;
 const two = (f) => f(-1) + f(1);
+const p = (d, f, w = 3) => `<path d="${d}" fill="${f}"${w ? ` stroke="${K}" stroke-width="${w}" stroke-linejoin="round"` : ''}/>`;
 const heart = (x, y, s, f) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 4C-5-6-16-2-11 7-8 12-3 15 0 18 3 15 8 12 11 7 16-2 5-6 0 4Z" fill="${f}"/>`;
-const head = (f, rx = 32, ry = 28) => e(50, 56, rx, ry, f, 3);
-const nose = (f = K) => e(50, 60, 4, 3, f);
-const ears = (y, r, out, inn, dx = 24) => two((k) => c(50 + k * dx, y, r, out, 3) + c(50 + k * dx, y, r * .5, inn));
-const peaks = (out, inn) => two((k) => `<path d="M${50 + k * 30} 48 ${50 + k * 29} 17 ${50 + k * 8} 32Z" fill="${out}" stroke="${K}" stroke-width="3" stroke-linejoin="round"/><path d="M${50 + k * 25} 38 ${50 + k * 25} 25 ${50 + k * 15} 32Z" fill="${inn}"/>`);
 
+// 볼이 볼록한 얼굴, 귀, 두 겹 턱, 둥근 어깨는 모두 같고 머리와 옷만 다르다
+const HEAD = 'M50 23C67 23 76 33 77 46 87 50 90 66 81 76 73 85 61 88 50 88S27 85 19 76C10 66 13 50 23 46 24 33 33 23 50 23Z';
+const FAIR = '#ffdcc2', WARM = '#f8c9a0', TAN = '#e9b083';
+const INK = '#33291f', BROWN = '#7a4a2a', GRAY = '#e9ebf2';
+const round = 'M22 47Q19 17 50 17T78 47';               // 이마 위를 덮는 머리의 바깥 선
+const curls = (dots, f) => dots.map(([x, y, r]) => c(x, y, r, f, 3)).join('');
+const specs = two((k) => c(50 + k * 13, 52, 10.500, '#fff', 0).replace('/>', ' opacity=".35"/>') + c(50 + k * 13, 52, 10.500, 'none', 2.6)) + ln('M47.500 51h5', 2.6);
+/* 캐릭터: [이름, 살색, 옷색, 머리 뒤쪽, 머리 앞쪽, 얼굴 위에 덧그릴 것, 안경(선글라스를 쓰면 뺀다)] */
 const KIND = {
-  sheep: ['양', () => [[50, 26, 13], [33, 31, 12], [67, 31, 12], [23, 46, 12], [77, 46, 12], [24, 64, 12], [76, 64, 12], [36, 78, 12], [64, 78, 12], [50, 82, 12]].map(([x, y, r]) => c(x, y, r, '#fff', 3)).join('') + c(50, 54, 27, '#fff') + e(50, 57, 23, 20, '#ffe3d1', 3) + c(43, 36, 7, '#fff') + c(57, 36, 7, '#fff') + c(50, 34, 8, '#fff')],
-  tiger: ['호랑이', () => ears(31, 10, '#ff9a3d', '#ffe0bd') + head('#ff9a3d') + e(50, 68, 17, 12, '#fff') + ln('M50 30v10M42 31l2 7M58 31l-2 7M20 52h8M20 61h8M80 52h-8M80 61h-8', 3.4) + nose()],
-  bear: ['곰', () => ears(33, 11, '#a8703f', '#e2b184') + head('#a8703f') + e(50, 66, 14, 11, '#f0d2b0') + nose()],
-  panda: ['판다', () => ears(31, 11, K, K) + head('#fff') + e(37, 53, 9, 11, K, 0, 20) + e(63, 53, 9, 11, K, 0, -20) + c(38, 52, 6.4, '#fff') + c(62, 52, 6.4, '#fff') + nose()],
-  cat: ['고양이', () => peaks('#ffc35c', '#ff9d8c') + head('#ffc35c') + ln('M50 31v8M43 32l1 6M57 32l-1 6', 3, '#c97a1b') + ln('M14 58l12 2M15 68l11-2M86 58l-12 2M85 68l-11-2', 2) + nose('#e4576e')],
-  dog: ['강아지', () => head('#fbe8cf') + two((k) => e(50 + k * 30, 52, 9, 19, '#8a5a35', 3, k * -14)) + e(38, 50, 9, 10, '#d9a873') + nose()],
-  rabbit: ['토끼', () => e(36, 22, 8, 21, '#fff', 3, -8) + e(64, 22, 8, 21, '#fff', 3, 8) + e(36, 23, 3.6, 14, '#ffb3c0', 0, -8) + e(64, 23, 3.6, 14, '#ffb3c0', 0, 8) + head('#fff') + nose('#e4576e')],
-  fox: ['여우', () => peaks('#ff7a3c', K) + head('#ff7a3c') + '<path d="M20 60q14 0 30 6 16-6 30-6-3 24-30 24T20 60Z" fill="#fff"/>' + e(50, 56, 32, 28, 'none', 3) + nose()],
-  chick: ['병아리', () => ln('M50 28q-6-10-2-15M50 28q3-9 9-10', 4, '#f0a500') + head('#ffd94a', 31, 29) + two((k) => e(50 + k * 32, 66, 5, 10, '#ffc107', 3, k * -20)) + '<path d="M43 59h14l-7 8Z" fill="#ff8a1f" stroke="#2a2f55" stroke-width="2.400" stroke-linejoin="round"/>', 'none'],
-  penguin: ['펭귄', () => head('#33407a', 31, 31) + '<path d="M50 44q-8-10-17-4-9 8-5 24 6 18 22 18t22-18q4-16-5-24-9-6-17 4Z" fill="#fff"/><path d="M43 59h14l-7 7Z" fill="#ff9f1c" stroke="#2a2f55" stroke-width="2.400" stroke-linejoin="round"/>', 'none'],
-  frog: ['개구리', () => two((k) => c(50 + k * 17, 32, 12, '#6cc24a', 3)) + head('#6cc24a', 34, 26) + ln('M47 58v1M53 58v1', 2.4)],
-  hippo: ['하마', () => ears(33, 7, '#a99bd6', '#e8c9e8', 20) + e(50, 50, 27, 23, '#a99bd6', 3) + e(50, 69, 31, 17, '#c3b7e8', 3) + e(38, 62, 3, 2.4, K) + e(62, 62, 3, 2.4, K)],
-  snowman: ['눈사람', () => head('#fff', 30, 29) + `<rect x="33" y="8" width="34" height="20" rx="3" fill="${K}"/><rect x="24" y="26" width="52" height="6" rx="3" fill="${K}"/><rect x="33" y="20" width="34" height="5" fill="#ff6b3d"/>` + '<path d="M48 57l22 5-22 4Z" fill="#ff8a1f" stroke="#2a2f55" stroke-width="2.200" stroke-linejoin="round"/>' + ln('M26 82q24 10 48 0', 8, '#e5383b')],
-  robot: ['로봇', () => ln('M50 28V15', 3) + c(50, 13, 5, '#ff6b3d', 3) + two((k) => `<rect x="${50 + k * 34 - 5}" y="48" width="10" height="16" rx="3" fill="#8fa3c8" stroke="${K}" stroke-width="3"/>`) + `<rect x="19" y="28" width="62" height="55" rx="13" fill="#b9c8e6" stroke="${K}" stroke-width="3"/><rect x="27" y="38" width="46" height="37" rx="9" fill="#eaf6ff"/>`],
-  alien: ['외계인', () => ln('M38 32 30 16M62 32 70 16', 3) + c(29, 14, 5, '#ffd94a', 3) + c(71, 14, 5, '#ffd94a', 3) + '<path d="M50 88C30 84 17 64 20 48q4-19 30-19t30 19C83 64 70 84 50 88Z" fill="#7fe0a7" stroke="#2a2f55" stroke-width="3"/>'],
-  dumpling: ['만두', () => '<path d="M14 70Q18 34 50 32q32 2 36 38 0 13-36 13T14 70Z" fill="#fff4dc" stroke="#2a2f55" stroke-width="3" stroke-linejoin="round"/>' + ln('M22 50q8 1 9-9 7 5 11-6 5 7 8-3 3 10 8 3 4 11 11 6 1 10 9 9', 3) + ln('M42 24q-4-5 0-10M56 23q4-5 0-11', 2.6, '#aab1cc')],
-  tangerine: ['귤', () => head('#ff9f2e', 34, 28) + '<path d="M50 30q4-13 19-12-3 13-19 12Z" fill="#3aa655" stroke="#2a2f55" stroke-width="2.600" stroke-linejoin="round"/>' + ln('M50 32v-7', 3) + c(28, 50, 1.4, '#e07b00') + c(72, 52, 1.4, '#e07b00') + c(33, 75, 1.4, '#e07b00') + c(68, 74, 1.4, '#e07b00')],
-  soup: ['떡국', () => e(50, 40, 34, 11, '#fff8e6', 3) + e(36, 38, 9, 4.500, '#fff', 2) + e(54, 42, 9, 4.500, '#fff', 2) + e(63, 36, 8, 4, '#ffd94a', 2) + ln('M44 34l8 2', 3, '#3aa655') + '<path d="M16 42q2 42 34 42t34-42q-10 9-34 9T16 42Z" fill="#6f8fd6" stroke="#2a2f55" stroke-width="3" stroke-linejoin="round"/>' + ln('M38 22q-4-5 0-10M58 21q4-5 0-10', 2.6, '#aab1cc'), 'low'],
+  baby: ['아기', FAIR, '#9ed8f0', '', ln('M50 24q-9-9 0-14 9-1 6 6-3 4-6 0', 3.4) + ln('M43 24q-3-4-7-4M57 24q3-4 7-4', 3), p('M36 86q14 9 28 0l-3 12H39Z', '#fff', 2.6) + heart(50, 88, .4, '#ff7a8a')],
+  bowl: ['바가지머리', FAIR, '#ffcf4a', '', p(round + 'L79 50Q74 42 50 42T21 50Z', INK) + ln('M36 25q-6 3-7 9', 2.6, '#7d6a58')],
+  pigtail: ['양갈래', FAIR, '#ff9fb5', two((k) => e(50 + k * 39, 40, 10, 15, BROWN, 3, k * -24) + c(50 + k * 30, 32, 4.500, '#ff5b6e', 2.4)), p(round + 'Q74 34 50 24 26 34 22 47Z', BROWN)],
+  bun: ['똥머리', WARM, '#b79cf0', c(50, 12, 11, INK, 3) + ln('M45 10q5-5 10 0', 2.4, '#7d6a58'), p(round + 'Q77 32 58 30 30 30 22 47Z', INK) + ln('M41 21h18', 4, '#ff6b3d')],
+  bob: ['단발머리', FAIR, '#7fd1b9', p('M50 15C20 15 13 38 13 58q0 14 7 18h60q7-4 7-18C87 38 80 15 50 15Z', '#4a3226'), p(round + 'L77 48Q60 44 56 32 44 44 23 48Z', '#4a3226')],
+  perm: ['뽀글머리', WARM, '#ff8a5c', curls([[17, 46, 10], [83, 46, 10], [19, 32, 11], [81, 32, 11]], BROWN), curls([[28, 23, 11], [72, 23, 11], [42, 17, 11], [58, 17, 11], [33, 33, 7], [50, 29, 8], [67, 33, 7]], BROWN)],
+  student: ['뿔테안경', FAIR, '#6f8fd6', '', p('M22 46Q18 18 46 18q8-6 12 0 22 3 20 28-6-3-7-11-9 6-20 1-6 6-15 3-8 1-8 7-1 3-8 0Z', INK), '', specs],
+  cap: ['야구모자', WARM, '#5fb8e8', '', p('M23 43Q21 15 50 15t27 28Z', '#e5484d') + p('M20 42q30-10 60 0 9 4 11 7-40-7-71-2-3-2 0-5Z', '#c22f38') + c(50, 15, 3, '#fff', 2.4) + `<text x="50" y="36" text-anchor="middle" font-size="15" font-weight="800" fill="#fff">M</text>`],
+  beanie: ['털모자', FAIR, '#f2a03d', '', c(50, 10, 8, '#fff', 3) + p('M22 40Q22 14 50 14t28 26Z', '#3aa676') + `<rect x="18" y="35" width="64" height="11" rx="5.500" fill="#fff" stroke="${K}" stroke-width="3"/>` + ln('M30 36v9M40 36v9M50 36v9M60 36v9M70 36v9', 2, '#aab1cc')],
+  bald: ['반짝머리', WARM, '#8f7ae0', '', two((k) => p(`M${50 + k * 28} 47q${k * 2}-9 ${k * -3}-13 ${k * 9} 2 ${k * 8} 14Z`, INK, 2.4)) + ln('M36 32q4-5 10-5', 4, '#fff') + ln('M62 13l0 7M58.500 16.500h7', 2.6, '#ffc93d') + ln('M49 23q2-6 6-7', 2.4)],
+  beard: ['털보', TAN, '#d9573f', '', p('M22 46Q17 17 50 18T78 46Q74 35 62 32 50 37 38 32 26 35 22 46Z', INK) + p('M17 60Q24 70 34 63 42 58 50 62 58 58 66 63 76 70 83 60 87 76 74 84 64 95 50 95T26 84Q13 76 17 60Z', INK)],
+  farmer: ['밀짚모자', TAN, '#6aa84f', '', p('M28 34Q28 10 50 10t22 24Z', '#f5d07a') + p('M29 27h42l1 8H28Z', '#e5484d', 2.4) + e(50, 38, 44, 7.500, '#f5d07a', 3) + ln('M16 39h10M34 42h9M57 42h9M74 39h10', 2, '#c99a3a')],
+  chef: ['요리사', WARM, '#fff', '', curls([[31, 17, 12], [69, 17, 12], [50, 12, 13]], '#fff') + `<rect x="25" y="19" width="50" height="19" fill="#fff"/>` + p('M24 25v14q26-7 52 0V25', '#fff') + ln('M40 24v8M50 23v8M60 24v8', 2, '#aab1cc'), ln('M39 90q11 7 22 0', 5, '#e5484d')],
+  scholar: ['갓 쓴 선비', WARM, '#dfe9f5', '', p('M33 31 36 6h28l3 25Z', '#2b2b38') + e(50, 33, 46, 8, '#2b2b38', 3) + ln('M35 26q15 5 30 0', 2.6, '#8a8fb0'), two((k) => ln(`M${50 + k * 29} 39Q${50 + k * 36} 70 ${50 + k * 11} 90`, 2.2, '#2b2b38')) + ln('M50 80v9M46.500 80l-1 6M53.500 80l1 6', 2.6, INK)],
+  hanbok: ['댕기머리', FAIR, '#ff6f91', ln('M80 50q13 16 3 34', 11, K) + ln('M80 50q13 16 3 34', 6.500, INK) + p('M83 82l-8 14h15Z', '#e5383b', 2.4), p('M22 47Q19 17 50 17T78 47Q74 30 50 23 26 30 22 47Z', INK) + c(50, 21, 3.600, '#ffd94a', 2), p('M32 87l18 11 18-11-4-3-14 7-14-7Z', '#fff', 2.4)],
+  choir: ['성가대', FAIR, '#7a2e4d', '', p('M22 47Q17 20 44 18q34-5 34 29-3-10-12-15-18 4-28-4-12 6-16 19Z', '#5b3a24'), p('M30 86l20 13 20-13-6-3-14 6-14-6Z', '#fff', 2.4)],
+  grandma: ['할머니', FAIR, '#c9a4e8', c(50, 11, 9, GRAY, 3) + ln('M36 9l28 5', 3.4, '#3aa676'), curls([[24, 38, 8], [76, 38, 8]], GRAY) + p(round + 'Q72 30 50 25 28 30 22 47Z', GRAY) + ln('M50 18v7', 2, '#aab1cc'), '', specs],
+  grandpa: ['할아버지', WARM, '#8aa0b8', '', two((k) => curls([[50 + k * 29, 37, 7], [50 + k * 32, 47, 6]], GRAY)) + ln('M40 24q2-7 8-7M54 23q5-5 9-3', 2.6, '#aab1cc'), p('M50 63q-5-4-11 0-6 4-11 1 3 8 12 7 7 0 10-4 3 4 10 4 9 1 12-7-5 3-11-1-6-4-11 0Z', GRAY, 2.4)],
+};
+const shut = (k) => ln(k < 0 ? 'M31 47l10 5-10 5' : 'M69 47l-10 5 10 5', 3.6);
+const ball = (x, y, r, dx, dy, q) => c(x, y, r, '#fff', 2.6) + c(x + dx, y + dy, q, K);
+const MOUTH = {
+  grin: p('M37 67q13 5 26 0-1 14-13 14T37 67Z', '#a92d3a', 2.4) + `<path d="M40 69.500q10 2.500 20 0v3q-10 2-20 0Z" fill="#fff"/>` + e(50, 78, 6, 2.6, '#ff8f96'),
+  huge: p('M34 65q16 5 32 0 1 20-16 20T34 65Z', '#a92d3a', 2.4) + `<path d="M37.500 67.500q12.500 3 25 0v4q-12.500 2.500-25 0Z" fill="#fff"/>` + e(50, 80, 8, 3.6, '#ff8f96'),
+  tongue: p('M38 67q12 6 25-1-2 10-12 10t-13-9Z', '#a92d3a', 2.4) + p('M48 73h12v7q0 6-6 6t-6-6Z', '#ff7d8a', 2.4) + ln('M54 74v6', 1.8, '#d9515f'),
+  wave: ln('M37 71q4-6 8.500 0t8.500 0 8.500 0', 3.4) + p('M50 72h7v5h-7Z', '#fff', 2),
+  oh: e(50, 75, 7, 8.500, '#a92d3a', 2.4) + e(50, 80, 4, 2.4, '#ff8f96'),
+  kiss: ln('M48 66q9 0 4 4.500 8 1 0 6.500', 3.4, '#d9364f'),
+  smirk: ln('M40 72q12 6 22-4', 3.6) + ln('M61 65q4 1 3 5', 2.6),
+  drool: e(50, 74, 6, 4.500, '#a92d3a', 2.4) + p('M55 76q6 8 1 10-6-1-1-10Z', '#8fd3ff', 1.8),
 };
 const EYE = {
-  joy: ['웃음', () => ln('M32 53q5.500-8 11 0M57 53q5.500-8 11 0', 3.4)],
-  dot: ['또렷', () => c(38, 51, 4, K) + c(62, 51, 4, K) + c(39.4, 49.6, 1.3, '#fff') + c(63.4, 49.6, 1.3, '#fff')],
-  wink: ['윙크', () => c(38, 51, 4, K) + c(39.4, 49.6, 1.3, '#fff') + ln('M57 52q5.500-7 11 0', 3.4)],
-  love: ['하트', () => heart(38, 44, .62, '#f0305a') + heart(62, 44, .62, '#f0305a')],
-  cool: ['선글라스', () => `<path d="M27 45h46l-2 9q-2 6-9 6t-8-7l-1-3h-6l-1 3q-1 7-8 7t-9-6Z" fill="${K}"/>` + ln('M34 49l4 5M59 49l4 5', 2.4, '#8fa3ff')],
-  sleep: ['졸림', () => ln('M32 51q5.500 5 11 0M57 51q5.500 5 11 0', 3.4) + '<text x="74" y="30" font-size="17" font-weight="800" fill="#2a2f55">z</text>'],
+  joy: ['방긋', () => ln('M31 53q6-9 12 0M57 53q6-9 12 0', 3.6), 'grin'],
+  laugh: ['빵 터짐', () => two(shut) + two((k) => p(`M${50 + k * 24} 55q${k * 8} 8 0 10-${k > 0 ? 7 : -7}-3 0-10Z`, '#8fd3ff', 1.8)), 'huge'],
+  wink: ['메롱', () => ball(37, 51, 7, 1, 1, 3.6) + shut(1), 'tongue'],
+  silly: ['사팔눈', () => ball(39, 51, 8, 4, 1.500, 3) + ball(61, 51, 8, -4, 1.500, 3), 'wave'],
+  wow: ['깜짝', () => ball(36, 50, 9, 0, 0, 2.6) + ball(64, 51, 7, 0, 0, 2.2), 'oh'],
+  love: ['하트', () => heart(37, 44, .74, '#f0305a') + heart(63, 44, .74, '#f0305a'), 'kiss'],
+  cool: ['선글라스', () => `<path d="M24 45h52l-2 9q-2 8-11 8t-10-8l-1-3h-4l-1 3q-1 8-10 8t-11-8Z" fill="${K}"/>` + ln('M32 49l4 6M59 49l4 6', 2.6, '#8fa3ff'), 'smirk'],
+  sleep: ['꾸벅', () => ln('M31 51q6 6 12 0M57 51q6 6 12 0', 3.6) + `<text x="80" y="30" font-size="19" font-weight="800" fill="${K}">z</text>`, 'drool'],
 };
 export const KINDS = Object.keys(KIND), EYES = Object.keys(EYE);
 export const kindName = (k) => KIND[k][0], eyeName = (k) => EYE[k][0];
-export const parts = (code) => { const [k, y] = String(code || '').split('-'); return [KIND[k] ? k : 'sheep', EYE[y] ? y : 'joy']; };
+const spread = (key) => { let n = 0; for (const x of String(key)) n = (n * 31 + x.charCodeAt(0)) >>> 0; return n; };
+// 모르는 캐릭터(예전 동물 캐릭터 등)는 늘 같은 사람 캐릭터로 바꿔 보여 준다
+export const parts = (code) => { const [k, y] = String(code || '').split('-'); return [KIND[k] ? k : KINDS[spread(k) % KINDS.length], EYE[y] ? y : 'joy']; };
 export function face(code) {
-  const [k, y] = parts(code), [, draw, how] = KIND[k];
-  const mouth = how === 'none' ? '' : `<path class="mouth" d="M43 67h14q-1 9-7 9t-7-9Z" fill="#b3363a" stroke="${K}" stroke-width="2.200" stroke-linejoin="round"/>`;
+  const [k, y] = parts(code), [, skin, wear, back, front, over = '', glasses = ''] = KIND[k];
   const el = document.createElement('i');
   el.className = 'fc'; el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = `<svg viewBox="0 0 100 100">${draw()}<g${how === 'low' ? ' transform="translate(0 10)"' : ''}><g class="eye">${EYE[y][1]()}</g>${mouth}<circle cx="29" cy="63" r="4.500" fill="#ff8a7a" opacity=".55"/><circle cx="71" cy="63" r="4.500" fill="#ff8a7a" opacity=".55"/></g><path class="hat" d="M36 31 50 2l14 29q-14 6-28 0Z" fill="#ff6b3d" stroke="${K}" stroke-width="3" stroke-linejoin="round"/></svg>`;
+  el.innerHTML = `<svg viewBox="0 0 100 100">${back}<path d="M17 101q1-17 33-17t33 17Z" fill="${wear}" stroke="${K}" stroke-width="3"/>`
+    + two((x) => e(50 + x * 32, 53, 6, 7, skin, 3)) + p(HEAD, skin)
+    + two((x) => c(50 + x * 26, 66, 8, '#ff8a7a').replace('/>', ' opacity=".5"/>')) + front
+    + `<g class="eye">${EYE[y][1]()}</g>${y === 'cool' ? '' : glasses}${e(50, 61, 4.500, 3.200, '#f0957a')}`
+    + `${over}<g class="mouth">${MOUTH[EYE[y][2]]}</g>`
+    + `<path class="hat" d="M36 27 50-1l14 28q-14 6-28 0Z" fill="#ff6b3d" stroke="${K}" stroke-width="3" stroke-linejoin="round"/></svg>`;
   return el;
 }
 const TINT = ['#ffd9c9', '#ffe9b0', '#d5efc4', '#c6ecec', '#cfdcff', '#e2d4fb', '#ffd3e2', '#dfe4f2'];
 export const tint = (code) => { const [k, y] = parts(code); return TINT[(KINDS.indexOf(k) * 3 + EYES.indexOf(y)) % TINT.length]; };
 // 아직 캐릭터를 고르지 않은 사람에게도 늘 같은 얼굴을 준다
-export const guess = (key) => { let n = 0; for (const c of String(key)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return `${KINDS[n % KINDS.length]}-${EYES[(n >>> 8) % 3]}`; };
+export const guess = (key) => { const n = spread(key); return `${KINDS[n % KINDS.length]}-${EYES[(n >>> 8) % 5]}`; };

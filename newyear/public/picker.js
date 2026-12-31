@@ -9,7 +9,7 @@ export function picker(box, saved) {
   const now = make('pick-now'), kinds = make('pick-kinds'), eyes = make('pick-eyes'), name = document.createElement('b');
   const dice = btn('아무 캐릭터나 고르기', () => { kind = any(KINDS.filter((k) => k !== kind)); eye = any(EYES); draw(); });
   dice.textContent = '🎲 아무거나'; dice.className = 'dice';
-  for (const k of KINDS) { const b = btn(kindName(k), () => { kind = k; draw(); }); b.dataset.k = k; b.append(face(k + '-dot')); kinds.append(b); }
+  for (const k of KINDS) { const b = btn(kindName(k), () => { kind = k; draw(); }); b.dataset.k = k; b.append(face(k + '-joy')); kinds.append(b); }
   for (const y of EYES) { const b = btn(eyeName(y), () => { eye = y; draw(); }); b.dataset.k = y; eyes.append(b); }
   function draw() {
     const code = `${kind}-${eye}`;

@@ -2,46 +2,47 @@ import { face, tint, guess } from './faces.js';
 import { sticker } from './stickers.js';
 
 const WIDE = matchMedia('(min-width: 900px)');
+const SIDE = matchMedia('(min-width: 900px), (min-width: 560px) and (orientation: landscape) and (max-height: 500px)');   // 채팅이 옆에 있는 화면
 const make = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 
-/* 넓은 화면: 가운데 영상과 둘레 칸의 크기를 사람 수에 맞춰 고른다 */
-const GAP = 6, RATIO = .92;
-export function plan(W, H, n, extra = 0, least = 66) {
+/* 넓은 화면: 위에 영상, 그 아래에 사람들 격자. 둘의 크기를 사람 수에 맞춰 고른다 */
+const GAP = 6, RATIO = .94;
+export function plan(W, H, n, extra = 0, least = 60) {
   let best = null;
-  for (let rows = 1; rows <= 2; rows++) for (let cols = 0; cols <= 2; cols++) for (let w = 132; w >= least; w -= 2) {
-    const h = Math.round(w * RATIO), across = Math.floor((W - GAP) / (w + GAP));
-    const sw = W - 2 * cols * (w + GAP) - 2 * GAP, sh = Math.min(H - 2 * rows * (h + GAP) - 2 * GAP, sw * 9 / 16 + extra);
-    if (sw < 320 || sh < 180) continue;
-    const down = Math.floor((sh + GAP) / (h + GAP));
-    if (2 * rows * across + 2 * cols * down < n) continue;
-    const film = Math.min(sw, (sh - extra) * 16 / 9), score = film / W + .75 * w / W * Math.sqrt(n);
-    if (!best || score > best.score) best = { score, w, h, rows, cols, across, down, sw: Math.min(sw, Math.max(film, 320)), sh };
+  for (let w = 150; w >= least; w -= 2) {
+    const h = Math.round(w * RATIO), across = Math.floor((W - GAP) / (w + GAP)), rows = Math.ceil(n / across);
+    const sh = Math.min(H - rows * (h + GAP) - 2 * GAP, (W - 2 * GAP) * 9 / 16 + extra);
+    if (sh < 180) continue;
+    const film = Math.min(W - 2 * GAP, (sh - extra) * 16 / 9), score = film / W + .6 * w / W * Math.sqrt(n);
+    if (!best || score > best.score) best = { score, w, h, rows, sh, sw: Math.max(film, 320) };
   }
-  if (!best) return least > 46 ? plan(W, H, n, extra, 46) : null;
-  const { w, h, rows, cols, across, down, sw, sh } = best;
-  const top = Math.round((H - sh) / 2), left = Math.round((W - sw) / 2), room = [];
-  // 줄마다 자리 수를 정하고 위아래, 양옆을 고르게 채운다
-  const lines = [];
-  for (let r = 0; r < rows; r++) lines.push({ max: across, y: top - (r + 1) * (h + GAP) }, { max: across, y: top + sh + GAP + r * (h + GAP) });
-  for (let c = 0; c < cols; c++) lines.push({ max: down, x: left - (c + 1) * (w + GAP) }, { max: down, x: left + sw + GAP + c * (w + GAP) });
-  const all = lines.reduce((a, l) => a + l.max, 0);
-  let rest = n;
-  for (const l of lines) { l.n = Math.min(l.max, Math.floor(n * l.max / all)); rest -= l.n; }
-  while (rest) for (const l of lines) if (rest && l.n < l.max) { l.n++; rest--; }
-  for (const l of lines) for (let i = 0; i < l.n; i++) {
-    const across = (size, whole) => (whole - l.n * (size + GAP) + GAP) / 2 + i * (size + GAP);
-    room.push(l.x === undefined ? { x: across(w, W), y: l.y } : { x: l.x, y: top + across(h, sh) });
+  if (!best) return least > 44 ? plan(W, H, n, extra, 44) : null;
+  const { w, h, rows, sw, sh } = best, room = [];
+  const top = Math.max(GAP, Math.round((H - sh - rows * (h + GAP)) / 2));
+  for (let r = 0, left = n; r < rows; r++) {
+    const k = Math.ceil(left / (rows - r)); left -= k;
+    for (let i = 0; i < k; i++) room.push({ x: (W - k * (w + GAP) + GAP) / 2 + i * (w + GAP), y: top + sh + GAP + r * (h + GAP) });
   }
-  return { w, h, stage: { left, top, width: sw, height: sh }, room };
+  return { w, h, stage: { left: Math.round((W - sw) / 2), top, width: sw, height: sh }, room };
+}
+/* 휴대폰: 영상 아래에서 쓸 수 있는 높이(high) 안에 모두 들어가는 가장 큰 칸. 넘치면 아래로 밀어 본다 */
+const PAD = 8, SEAM = 4, SMALL = 41;
+export function pocket(W, high, n) {
+  const most = Math.max(1, Math.floor((W - 2 * PAD + SEAM) / (SMALL + SEAM)));
+  const cell = (cols) => { const w = Math.min(84, Math.floor((W - 2 * PAD + SEAM) / cols) - SEAM); return { cols, w, h: Math.max(42, Math.round(w * .98)) }; };
+  const tall = (h, rows) => rows * (h + SEAM) + SEAM + 2;
+  for (let cols = 4; cols <= most; cols++) { const c = cell(cols), rows = Math.ceil(n / cols); if (tall(c.h, rows) <= high) return { ...c, height: tall(c.h, rows), all: true }; }
+  const c = cell(most), rows = Math.floor((high - SEAM - 2) / (c.h + SEAM));
+  return rows < 1 ? null : { ...c, height: tall(c.h, rows), all: false };
 }
 
 export function crowd({ el, stage, room, app, off, me, look, change }) {
   const tiles = new Map();
   let first = true, seen = 0, shown = '', people = [], sheet = null, partying = false;
   if (off) return { show() {}, beat() {}, party() {}, fit() {} };
-  const top = make('div', 'line'), low = make('div', 'line'), more = make('button', 'tile more');
-  more.type = 'button'; more.onclick = () => openAll();
-  room.prepend(top); el.append(low); el.hidden = false;
+  const more = make('button', 'tile more');
+  more.type = 'button'; more.setAttribute('aria-label', '함께하는 사람 모두 보기'); more.onclick = () => openAll();
+  el.hidden = false;
 
   function tile(p) {
     const b = make('button', 'tile'), name = make('b', '');
@@ -82,29 +83,33 @@ export function crowd({ el, stage, room, app, off, me, look, change }) {
   function fit(force) {
     app.classList.toggle('crowded', !!people.length);
     if (!people.length) return;
-    const wide = WIDE.matches, W = room.clientWidth, H = room.clientHeight;
+    const wide = WIDE.matches, W = room.clientWidth, H = wide ? room.clientHeight : app.clientHeight;
     const extra = app.classList.contains('film') ? parseFloat(getComputedStyle(app).getPropertyValue('--strip')) || 0 : 0;
-    const key = [wide, W, H, extra].join();
+    const key = [wide, W, H, extra, wide || stage.offsetHeight].join();
     if (!force && key === size) return;
     size = key;
-    const put = (list, box) => list.forEach((t, i) => { if (box.children[i] !== t) box.insertBefore(t, box.children[i] || null); });
     const order = people.map((p) => tiles.get(p.k).el);
-    const g = wide && order.length ? plan(W, H, Math.min(order.length, 60), extra) : null;
+    const put = (list) => { list.forEach((t, i) => { if (el.children[i] !== t) el.insertBefore(t, el.children[i] || null); }); };
+    const g = wide ? plan(W, H, Math.min(order.length, 80), extra) : null;
     app.classList.toggle('ring', !!g);
     for (const k of ['left', 'top', 'width', 'height']) stage.style[k] = g ? g.stage[k] + 'px' : '';
     if (g) {
-      more.remove(); put(order, el); low.remove();
+      more.remove(); put(order); el.classList.remove('pocket', 'none'); el.style.cssText = '';
       order.forEach((t, i) => { const r = g.room[i]; t.hidden = !r; if (r) Object.assign(t.style, { left: r.x + 'px', top: r.y + 'px', width: g.w + 'px', height: g.h + 'px' }); });
       return;
     }
-    el.append(low);
+    // 채팅이 늘 화면의 넉넉한 자리를 갖도록 남기고, 나머지를 격자가 쓴다. 가로로 눕힌 휴대폰은 영상만 보인다.
+    const q = SIDE.matches ? null : pocket(W, H - stage.offsetHeight - Math.max(250, H * .41), order.length);
     order.forEach((t) => { t.hidden = false; t.style.left = t.style.top = t.style.width = t.style.height = ''; });
-    const half = Math.ceil(order.length / 2);
-    put(order.slice(0, half), top); put(order.slice(half), low);
-    more.replaceChildren(make('span', '', String(order.length)), make('b', '', '모두 보기'));
-    top.prepend(more);
+    el.classList.toggle('pocket', !!q); el.classList.toggle('none', !q);
+    if (!q) return;
+    el.style.cssText = `grid-template-columns:repeat(${q.cols},${q.w}px);grid-auto-rows:${q.h}px;height:${q.height}px`;
+    if (q.all) { more.remove(); return put(order); }
+    more.replaceChildren(make('span', '', String(order.length)), make('b', '', '모두'));
+    put([more, ...order]);
   }
-  new ResizeObserver(() => fit()).observe(room);
+  const eye = new ResizeObserver(() => fit());
+  for (const x of [room, app, stage]) eye.observe(x);
 
   /* 채팅을 보내면 그 사람의 캐릭터가 말한다 */
   function say(m) {
@@ -117,11 +122,10 @@ export function crowd({ el, stage, room, app, off, me, look, change }) {
     t.el.append(t.talk);
     t.el.classList.remove('talking'); void t.el.offsetWidth; t.el.classList.add('talking');
     t.timer = setTimeout(() => { t.talk.remove(); t.el.classList.remove('talking'); }, 5000);
-    // 휴대폰에서는 줄 밖에 있던 사람이 말하면 앞으로 데려온다
-    const line = t.el.parentElement;
-    if (line === top || line === low) {
-      const a = line.getBoundingClientRect(), b = t.el.getBoundingClientRect();
-      if (b.left < a.left || b.right > a.right) { line.insertBefore(t.el, line === top ? more.nextSibling : line.firstChild); line.scrollTo({ left: 0, behavior: 'smooth' }); }
+    // 격자가 넘칠 때 안 보이던 사람이 말하면 앞으로 데려온다
+    if (more.isConnected) {
+      const a = el.getBoundingClientRect(), b = t.el.getBoundingClientRect();
+      if (b.top < a.top || b.bottom > a.bottom) { more.after(t.el); el.scrollTo({ top: 0, behavior: 'smooth' }); }
     }
   }
 
@@ -171,10 +175,9 @@ export function crowd({ el, stage, room, app, off, me, look, change }) {
     d.fill();
   }
 
-  const jump = (cls) => { el.classList.toggle(cls, true); top.classList.toggle(cls, true); };
   return {
     show, fit: () => fit(),
-    beat() { for (const x of [el, top]) { x.classList.remove('beat'); void x.offsetWidth; } jump('beat'); },
-    party(on) { if (on !== partying) { partying = on; el.classList.toggle('party', on); top.classList.toggle('party', on); if (on) { el.classList.remove('beat'); top.classList.remove('beat'); } } },
+    beat() { el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat'); },
+    party(on) { if (on !== partying) { partying = on; el.classList.toggle('party', on); if (on) el.classList.remove('beat'); } },
   };
 }
