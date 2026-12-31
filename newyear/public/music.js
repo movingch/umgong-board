@@ -1,6 +1,8 @@
 // 10대 뉴스의 배경음악과 앵커 음성. 휴대폰은 화면의 음량 조절을 막으므로 WebAudio로 크기를 바꾼다.
 import { audio } from './fx.js';
-const HEAD = .5, LOOP = 76.8;                              // 파일 앞뒤에 여유를 두어 이음매에서 끊기지 않는다
+const BGM = '/media/news-rise.mp3';                        // 두 곡을 잇고 끝에 첫 곡의 앞부분을 한 번 더 붙인 파일
+const HEAD = 6, LOOP = 296.804;                            // 끝까지 가면 똑같은 소리가 나는 앞쪽(HEAD)으로 돌아간다
+const spot = (t) => t < HEAD + LOOP ? t : HEAD + (t - HEAD) % LOOP;
 const FULL = .55, TALK = .17, UNDER = .07, RISE = .35;     // 혼자 나올 때, 앵커가 말할 때, 방송 음성 밑, 클립이 끝날 때
 const got = new Map();                                     // 주소 → 소리 (받는 중이면 null)
 let band = null, talk = null, lastHit = null, woke = 0;
@@ -12,12 +14,15 @@ async function grab(url) {
   try {
     const r = await fetch(url);
     if (!r.ok) throw 0;
-    got.set(url, await ac.decodeAudioData(await r.arrayBuffer()));
+    const raw = await r.arrayBuffer();
+    // 긴 음악은 휴대폰 메모리를 아끼려고 32kHz로 풀어 둔다
+    const by = url === BGM && window.OfflineAudioContext ? new OfflineAudioContext(2, 1, 32000) : ac;
+    got.set(url, await by.decodeAudioData(raw));
   } catch { setTimeout(() => got.delete(url), 5000); }
 }
 export async function loadSound(deck) {
-  await Promise.all(['/media/news-hit.mp3', '/media/news-bgm.mp3'].map(grab));
-  for (const x of [deck, ...deck.items]) if (x.say) await grab(x.say.src);
+  const say = async () => { for (const x of [deck, ...deck.items]) if (x.say) await grab(x.say.src); };
+  await Promise.all([grab('/media/news-hit.mp3'), grab(BGM), say()]);
 }
 // 음성 파일의 크기를 재서 듣기 좋은 세기로 맞춘다
 const levels = new WeakMap();
@@ -56,10 +61,10 @@ export function sound(f) {
   if (talk && Math.abs(ac.currentTime - talk.at - v.t) > .5) talk = end(ac, talk, .1);
   if (line && !talk && v.t < line.duration - .1) talk = Object.assign(begin(ac, line, v.t, level(line)), { src_: v.src, at: ac.currentTime - v.t });
 
-  const bgm = got.get('/media/news-bgm.mp3'), hit = got.get('/media/news-hit.mp3');
+  const bgm = got.get(BGM), hit = got.get('/media/news-hit.mp3');
   if (!f.level) band = end(ac, band, .4);
   else if (bgm) {
-    band ||= begin(ac, bgm, HEAD + f.t % LOOP, 0, true);
+    band ||= begin(ac, bgm, spot(f.t), 0, true);
     const vol = f.rise ? RISE : f.phase === 'clip' ? UNDER : v ? TALK : FULL;
     ramp(ac, band, vol * f.level, vol > band.goal ? .9 : .7);
   }
