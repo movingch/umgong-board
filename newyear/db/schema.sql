@@ -20,7 +20,7 @@ create index messages_removed on ny.messages (removed_at desc) where removed_at 
 create index messages_pic on ny.messages (pic) where pic is not null;
 create index messages_device on ny.messages (device, id desc);
 create table ny.people (device text primary key, nick text not null, seen timestamptz not null default now(), blocked boolean not null default false,
-  face text, came timestamptz not null default now());
+  face text, came timestamptz not null default now(), gone timestamptz);
 create index people_seen on ny.people (seen);
 alter table ny.config enable row level security;
 alter table ny.room enable row level security;
@@ -47,13 +47,19 @@ create or replace function ny.fire() returns void language sql volatile set sear
     and ny.ms(clock_timestamp()) >= (state->'plan'->>'start')::numeric and ny.ms(clock_timestamp()) < 1798729190000
 $$;
 
+-- 참여 현황에 보일 사람. 브라우저를 접거나 휴대폰을 꺼도 세 시간 동안 남는다. 창을 닫았거나, 같은 이름으로 다른 기기에서 다시 들어왔으면 뺀다.
+create or replace function ny.here(p ny.people) returns boolean language sql stable set search_path = '' as $$
+  select p.seen > now() - interval '3 hours' and (p.gone is null or p.gone > now())
+    and (p.seen > now() - interval '75 seconds' or not exists (select 1 from ny.people q where q.nick = p.nick and q.device <> p.device and q.seen > p.seen))
+$$;
+
 create or replace function public.ny_feed() returns jsonb language sql volatile security definer set search_path = '' as $$
   select ny.fire();
   select jsonb_build_object(
     'state', (select state from ny.room where id = 1),
-    'online', (select count(*) from ny.people where seen > now() - interval '75 seconds'),
+    'online', (select count(*) from ny.people where ny.here(people)),
     'people', coalesce((select jsonb_agg(jsonb_build_object('k', ny.key(p.device), 'n', p.nick, 'f', p.face) order by p.came, p.device)
-             from (select * from ny.people where seen > now() - interval '75 seconds' and not blocked order by came, device limit 80) p), '[]'),
+             from (select * from ny.people where ny.here(people) and not blocked order by came, device limit 80) p), '[]'),
     'msgs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'n', m.nick, 'b', m.body, 'h', m.host, 't', ny.ms(m.created_at),
                  'k', case when m.host then 'host' else ny.key(m.device) end)
                || case when m.pic is null then '{}' else jsonb_build_object('p', m.pic, 'r', m.ratio) end order by m.id)
@@ -67,13 +73,13 @@ declare v_face text := case when p_face ~ '^[a-z]{2,10}-[a-z]{2,6}$' then p_face
 begin
   if length(p_device) not between 16 and 64 or length(btrim(p_nick)) not between 1 and 12 then return; end if;
   insert into ny.people (device, nick, face) values (p_device, btrim(p_nick), v_face)
-  on conflict (device) do update set nick = excluded.nick, seen = now(), face = coalesce(excluded.face, ny.people.face),
-    came = case when ny.people.seen < now() - interval '75 seconds' then now() else ny.people.came end;
+  on conflict (device) do update set nick = excluded.nick, seen = now(), gone = null, face = coalesce(excluded.face, ny.people.face),
+    came = case when ny.people.gone < now() or ny.people.seen < now() - interval '3 hours' then now() else ny.people.came end;
 end $$;
 
--- 화면을 벗어난 사람. 창을 닫으면 5초, 다른 앱으로 가면 20초 뒤에 빠진다. 그 사이 ping 이 오면 그대로 남는다.
+-- 창을 닫은 사람은 5초 뒤에 빠진다. 그 사이 ping 이 오면(새로고침) 그대로 남는다. 접어 두기만 한 사람은 남는다.
 create or replace function public.ny_leave(p_device text, p_gone boolean) returns void language sql security definer set search_path = '' as $$
-  update ny.people set seen = least(seen, now() - case when p_gone then interval '70 seconds' else interval '55 seconds' end) where device = p_device;
+  update ny.people set gone = now() + interval '5 seconds' where device = p_device and p_gone;
 $$;
 
 create or replace function public.ny_say(p_device text, p_nick text, p_body text) returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -110,8 +116,8 @@ begin
     update ny.messages set removed_at = now() where device = v_dev and removed_at is null;
     return '{"ok":true}';
   elsif p_action = 'people' then
-    select coalesce(jsonb_agg(jsonb_build_object('k', md5(device), 'n', nick, 'on', seen > now() - interval '75 seconds', 'x', blocked) order by blocked desc, nick), '[]')
-      into r from ny.people where blocked or seen > now() - interval '75 seconds';
+    select coalesce(jsonb_agg(jsonb_build_object('k', md5(device), 'n', nick, 'on', ny.here(people), 'x', blocked) order by blocked desc, nick), '[]')
+      into r from ny.people where blocked or ny.here(people);
     return jsonb_build_object('people', r);
   elsif p_action = 'unblock' then
     update ny.people set blocked = false where md5(device) = p->>'k';

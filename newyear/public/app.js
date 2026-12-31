@@ -436,8 +436,7 @@ $('enter-form').onsubmit = async (e) => {
 };
 // 보고 있는 동안 휴대폰 화면이 꺼지지 않게
 const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
-// 화면을 벗어나면 서버에 알려 곧 빠지게 하고, 돌아오거나 인터넷이 바뀌면 바로 다시 들어온다.
-// 벗어난 뒤에도 소리를 들으며 켜 둔 화면은 ping 이 이어지므로 그대로 남는다.
+// 창을 닫으면 서버에 알려 곧 빠지게 하고, 접어 두기만 한 사람은 서버가 계속 남겨 둔다. 돌아오거나 인터넷이 바뀌면 바로 다시 이어 받는다.
 const leave = (gone) => { if (!dlg.open) navigator.sendBeacon?.('/api/leave', new Blob([JSON.stringify({ device, gone })], { type: 'application/json' })); };
 const back = () => { if (dlg.open) return; ping(); hurry = true; cut?.abort(); };
 document.addEventListener('visibilitychange', () => {
