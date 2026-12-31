@@ -19,7 +19,8 @@ create index messages_live on ny.messages (id desc) where removed_at is null;
 create index messages_removed on ny.messages (removed_at desc) where removed_at is not null;
 create index messages_pic on ny.messages (pic) where pic is not null;
 create index messages_device on ny.messages (device, id desc);
-create table ny.people (device text primary key, nick text not null, seen timestamptz not null default now(), blocked boolean not null default false);
+create table ny.people (device text primary key, nick text not null, seen timestamptz not null default now(), blocked boolean not null default false,
+  face text, came timestamptz not null default now());
 create index people_seen on ny.people (seen);
 alter table ny.config enable row level security;
 alter table ny.room enable row level security;
@@ -31,22 +32,30 @@ insert into ny.room (state) values ('{"scene":"wait","chatOpen":true,"list":[],"
 create or replace function ny.ms(t timestamptz) returns bigint language sql immutable set search_path = '' as
 $$ select (extract(epoch from t) * 1000)::bigint $$;
 
+-- 기기 번호는 본인 확인에 쓰므로, 화면에는 되돌릴 수 없는 짧은 표시만 보낸다.
+create or replace function ny.key(d text) returns text language sql immutable set search_path = '' as $$ select left(md5(d), 10) $$;
+
 create or replace function public.ny_feed() returns jsonb language sql volatile security definer set search_path = '' as $$
   select jsonb_build_object(
     'state', (select state from ny.room where id = 1),
     'online', (select count(*) from ny.people where seen > now() - interval '75 seconds'),
-    'msgs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'n', m.nick, 'b', m.body, 'h', m.host, 't', ny.ms(m.created_at))
+    'people', coalesce((select jsonb_agg(jsonb_build_object('k', ny.key(p.device), 'n', p.nick, 'f', p.face) order by p.came, p.device)
+             from (select * from ny.people where seen > now() - interval '75 seconds' and not blocked order by came, device limit 80) p), '[]'),
+    'msgs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'n', m.nick, 'b', m.body, 'h', m.host, 't', ny.ms(m.created_at),
+                 'k', case when m.host then 'host' else ny.key(m.device) end)
                || case when m.pic is null then '{}' else jsonb_build_object('p', m.pic, 'r', m.ratio) end order by m.id)
              from (select * from ny.messages where removed_at is null order by id desc limit 80) m), '[]'),
     'gone', coalesce((select jsonb_agg(g.id) from (select id from ny.messages where removed_at is not null order by removed_at desc limit 80) g), '[]'),
     'cleared', coalesce((select (state->>'cleared')::bigint from ny.room where id = 1), 0))
 $$;
 
-create or replace function public.ny_ping(p_device text, p_nick text) returns void language plpgsql security definer set search_path = '' as $$
+create or replace function public.ny_ping(p_device text, p_nick text, p_face text default null) returns void language plpgsql security definer set search_path = '' as $$
+declare v_face text := case when p_face ~ '^[a-z]{2,10}-[a-z]{2,6}$' then p_face end;
 begin
   if length(p_device) not between 16 and 64 or length(btrim(p_nick)) not between 1 and 12 then return; end if;
-  insert into ny.people (device, nick) values (p_device, btrim(p_nick))
-  on conflict (device) do update set nick = excluded.nick, seen = now();
+  insert into ny.people (device, nick, face) values (p_device, btrim(p_nick), v_face)
+  on conflict (device) do update set nick = excluded.nick, seen = now(), face = coalesce(excluded.face, ny.people.face),
+    came = case when ny.people.seen < now() - interval '75 seconds' then now() else ny.people.came end;
 end $$;
 
 create or replace function public.ny_say(p_device text, p_nick text, p_body text) returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -122,8 +131,8 @@ begin
   return jsonb_build_object('ok', true, 'state', s);
 end $$;
 
-revoke all on function public.ny_feed(), public.ny_ping(text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) from public;
-grant execute on function public.ny_feed(), public.ny_ping(text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) to anon;
+revoke all on function public.ny_feed(), public.ny_ping(text,text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) from public;
+grant execute on function public.ny_feed(), public.ny_ping(text,text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) to anon;
 
 -- 10대 뉴스처럼 한 장씩 넘기는 화면. card는 0부터, -1이면 표지.
 create or replace function public.ny_deck(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$

@@ -4,6 +4,8 @@ import { sound, loadSound } from './music.js';
 import { showView, elapsed } from './show.js';
 import { mountReel } from './news-reel.js';
 import { pickPhoto, doodle, picture } from './pic.js';
+import { crowd } from './crowd.js';
+import { picker } from './picker.js';
 import { STICKERS, EMOJI, sticker } from './stickers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -200,7 +202,7 @@ function draw() {
   if (vkey !== shownVideo) {
     shownVideo = vkey;
     drawDeck(s);
-    $('app').classList.toggle('film', !!s.showing);
+    $('app').classList.toggle('film', !!s.showing); people.fit();
     stagePlayer.set(s.scene === 'video' ? s.video : null);
     stagePlayer.next(s.video?.next?.src || state.after?.src);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
@@ -244,7 +246,7 @@ function draw() {
     el.textContent = n ?? '';
     el.classList.toggle('long', n > 9);
     el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat');
-    if (n && n <= 10) tick(n);
+    if (n && n <= 10) { tick(n); people.beat(); }
   }
   if (happy) {
     const id = key ?? 'scene';
@@ -254,6 +256,8 @@ function draw() {
       partyFor = id; fireworks.start($('fx'));
     }
   } else if (partyFor !== null) { partyFor = null; fireworks.stop(); }
+
+  people.party(happy);
 
   let dawn = Math.max(0, Math.min(.35, .35 * (t - EVENING) / (NEW_YEAR - EVENING)));
   if (phase === 'count') dawn = .35 + .35 * (1 - n / c.seconds);
@@ -320,6 +324,7 @@ async function poll() {
     if (!r.ok) throw 0;
     const d = await r.json();
     renderChat(d);
+    people.show(d);
     $('online').textContent = `${Math.max(d.online, 1)}명 함께하는 중`;
     // 운영자가 방금 누른 결과를, 그보다 오래된 응답이 덮지 않게 한다
     if (started > localUntil && JSON.stringify(d.state) !== JSON.stringify(state)) apply(d.state);
@@ -328,7 +333,11 @@ async function poll() {
   } catch { if (++fresh === 3) status('연결이 끊겨 다시 잇는 중이에요.', true); }
   setTimeout(poll, (fresh ? 2500 : 850) + Math.random() * 200);
 }
-const ping = () => post('ping', { device, nick: nick || '진행자' }).catch(() => {});
+const ping = () => post('ping', { device, nick: nick || '진행자', face: look.value }).catch(() => {});
+
+/* 함께하는 사람들의 캐릭터 */
+const look = picker($('pick'), store.get('ny-face'));
+const people = crowd({ el: $('crowd'), stage: $('stage'), room: $('left'), app: $('app'), off: isHost, me: () => nick, look, change(v) { store.set('ny-face', v); ping(); } });
 
 /* 입장 */
 let host = null;
@@ -347,7 +356,7 @@ const clock = syncClock();
 $('enter-form').onsubmit = async (e) => {
   e.preventDefault();
   unlock(); stagePlayer.warm();
-  const v = $('nick').value.trim(), btn = dlg.querySelector('button');
+  const v = $('nick').value.trim(), btn = dlg.querySelector('[type=submit]');
   if (!v) return void ($('enter-error').textContent = '이름을 적어 주세요.');
   btn.disabled = true;
   try {
@@ -357,6 +366,7 @@ $('enter-form').onsubmit = async (e) => {
       store.set('ny-pass', v);
       host = (await import('./host.js')).init(v, now);
     } else { nick = v; store.set('ny-nick', v); }
+    store.set('ny-face', look.value);
   } catch { return void ($('enter-error').textContent = '연결이 불안정해요. 다시 눌러 주세요.'); }
   finally { btn.disabled = false; }
   await Promise.race([clock, new Promise((r) => setTimeout(r, 1500))]);
