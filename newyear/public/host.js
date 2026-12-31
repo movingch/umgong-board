@@ -1,11 +1,12 @@
 import { total, elapsed } from './show.js';
 import { timeline, mmss, clockOf } from './plan.js';
-import { post, apply, holdFeed, videoTime } from './app.js';
+import { NEW_YEAR } from './run.js';
+import { pretend } from './rehearse.js';
+import { post, apply, holdFeed, videoTime, rehearsal } from './app.js';
 
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const btn = (text, onclick, className = '') => h('button', { type: 'button', textContent: text, onclick, className });
 const row = (...k) => h('div', { className: 'row' }, ...k);
-const NEW_YEAR = Date.parse('2027-01-01T00:00:00+09:00');
 
 let toastTimer;
 function toast(text) {
@@ -15,12 +16,16 @@ function toast(text) {
 }
 
 export function init(pass, now) {
-  let s = null, dragging = false;
+  let s = null, s0 = null, dragging = false;   // s 는 지금 보이는 화면, s0 은 저장된 상태
   async function act(action, data, done) {
+    const sim = rehearsal.on(), local = sim && pretend(s0, action, data || {}, now());
+    if (local) { apply(local); if (done) toast(done); return { ok: true, state: local }; }
     try {
       const r = await post('host', { pass, action, data });
       if (r.error) { toast('처리하지 못했어요. 새로고침한 뒤 다시 해 보세요.'); return null; }
-      if (r.state) { holdFeed(); apply(r.state); }
+      // 시뮬레이션 중에는 채팅 관리만 실제로 처리하고, 화면은 시뮬레이션을 그대로 둔다
+      if (r.state && sim) apply({ ...s0, chatOpen: r.state.chatOpen });
+      else if (r.state) { holdFeed(); apply(r.state); }
       if (done) toast(done);
       return r;
     } catch { toast('연결이 끊겨 보내지 못했어요. 다시 눌러 주세요.'); return null; }
@@ -54,7 +59,7 @@ export function init(pass, now) {
     return b;
   };
   const pp = btn('일시정지', () => send(!s.video.playing, videoTime().t));
-  const send = (playing, pos) => s.auto ? act('after', { video: s.video, playing, pos }) : act('transport', { playing, pos });
+  const send = (playing, pos) => s.run ? plan.seek(plan.at().x?.id, pos, playing) : s.auto ? act('after', { video: s.video, playing, pos }) : act('transport', { playing, pos });
   const jump = (d) => send(s.video.playing, Math.max(0, videoTime().t + d));
   const bar = h('input', { type: 'range', min: 0, step: 1 }); bar.setAttribute('aria-label', '재생 위치');
   const clock = h('span', { className: 'hint num' });
@@ -62,13 +67,14 @@ export function init(pass, now) {
   bar.onchange = () => { dragging = false; send(s.video.playing, +bar.value); };
   const seekRow = row(bar, clock);
   const back = btn('10초 뒤로', () => jump(-10)), fwd = btn('10초 앞으로', () => jump(10));
-  const controls = h('div', {}, row(pp, back, fwd, btn('영상 내리기', () => act('scene', { scene: 'wait' }))), seekRow);
+  const controls = h('div', {}, row(pp, back, fwd, btn('화면 내리기', () => act('scene', { scene: 'wait' }))), seekRow);
   controls.style.marginTop = '12px';
 
   /* 10대 뉴스: 처음부터 끝까지 한 번에 */
   const show = async (off, playing) => { await act('show', { off, playing }); if (playing) await plan.mark('news'); };
   // 멈춘 동안 다른 순서를 했다가도 멈춘 곳부터 이을 수 있다
   const newsButtons = () => {
+    if (s.run) return plan.at().x?.kind === 'news' ? [btn(s.run.playing ? '멈춤' : '이어서 상영', () => plan.toggle(), 'go')] : [btn('시작', () => show(0, true), 'hot')];
     const at = s.show ? elapsed(s.show, now()) : 0, over = s.deck && at >= total(s.deck);
     if (s.showing && s.show.playing && !over) return [btn('멈춤', () => show(elapsed(s.show, now()), false), 'go')];
     if (s.show && !s.show.playing && !over && at > 0) return [btn('이어서 상영', () => show(s.show.off, true), 'hot'), btn('처음부터', () => show(0, true))];
@@ -91,7 +97,7 @@ export function init(pass, now) {
   function drawNews(t) {
     news.hidden = !s.deck;
     if (!s.deck) return;
-    const all = total(s.deck), on = !!s.showing, at = on ? Math.min(all, elapsed(s.show, t)) : 0, key = [on, s.show?.playing, s.show?.off, on && at >= all].join();
+    const all = total(s.deck), on = !!s.showing, at = on ? Math.min(all, elapsed(s.show, t)) : 0, key = [on, !!s.run, s.run?.playing, s.show?.playing, s.show?.off, on && at >= all].join();
     if (key !== newsKey) { newsKey = key; nbtns.replaceChildren(...newsButtons()); }
     loud.value = s.deck.music ?? 1;
     const it = on && s.deck.items[s.card];
@@ -100,7 +106,7 @@ export function init(pass, now) {
 
   /* 오늘 순서 */
   const playFile = async (v) => { await act('play', { video: plan.chain(v) }); await plan.mark(v.src); };
-  const plan = timeline({ act, now, toast, videoTime, newsButtons, playFile, startCount: () => act('count', { seconds: len() }), afterButton: (v) => afterB(v) });
+  const plan = timeline({ act, now, rehearsal, toast, videoTime, newsButtons, playFile, startCount: () => act('count', { seconds: len() }), countLen: len, afterButton: (v) => afterB(v) });
 
   /* 채팅 관리 */
   const lock = btn('', () => act('chat', { open: !s.chatOpen }));
@@ -140,13 +146,13 @@ export function init(pass, now) {
         btn('지우기', () => act('remove', { id: m.id }, '메시지를 지웠어요.')),
         ...(m.h ? [] : [btn('차단', () => confirm(`${m.n} 님의 채팅을 막고 보낸 글을 모두 지울까요?`) && act('block', { id: m.id }, '차단했어요.'))])));
     },
-    state(next) {
-      s = next;
+    state(next, saved) {
+      s = next; s0 = saved;
       lock.textContent = s.chatOpen ? '채팅 잠그기' : '채팅 열기';
       waitB.setAttribute('aria-pressed', s.scene === 'wait'); happyB.setAttribute('aria-pressed', s.scene === 'happy'); textB.setAttribute('aria-pressed', s.scene === 'notice');
       controls.hidden = !s.video || !!s.showing;
       if (s.video) { pp.textContent = s.video.playing ? '일시정지' : '이어서 재생'; seekRow.hidden = back.hidden = fwd.hidden = !!s.video.live; }
-      drawNews(now()); plan.state(s);
+      drawNews(now()); plan.state(s, s0);
       items.replaceChildren(...s.list.map((v) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
         h('span', { textContent: v.title + (v.dur ? ` (${mmss(v.dur)})` : '') }),
         btn('모두에게 틀기', () => playFile(v), 'go'),

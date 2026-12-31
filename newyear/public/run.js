@@ -1,0 +1,47 @@
+// 순서표 셈하기: 순서의 이름과 길이, 그리고 '전체 플레이'가 지금 어느 순서의 몇 초인지. 모든 화면이 같은 식으로 셈한다.
+import { total, showView } from './show.js';
+
+export const NEW_YEAR = Date.parse('2027-01-01T00:00:00+09:00');
+export const CHEER = 4000, GAP = 500;   // 0시 뒤 축하하는 시간, 순서와 순서 사이 (ms)
+
+const basic = (s) => ({ start: NEW_YEAR - 600e3, items: [
+  ...(s.deck ? [{ id: 'news', kind: 'news' }] : []),
+  ...s.list.slice(0, 1).map((v) => ({ id: v.src, kind: 'file', src: v.src })),
+  { id: 'count', kind: 'count' },
+  ...s.list.slice(1, 2).map((v) => ({ id: v.src, kind: 'file', src: v.src })),
+] });
+export const planOf = (s) => s.plan || basic(s);
+export const fileOf = (s, it) => s.list.find((v) => v.src === it.src);
+export const nameOf = (s, it) => it.kind === 'news' ? '10대 뉴스' : it.kind === 'count' ? '카운트다운' : it.kind === 'file' ? fileOf(s, it)?.title || '없어진 영상' : it.name;
+export const lenOf = (s, it) => it.kind === 'news' ? s.deck ? total(s.deck) : 0 : it.kind === 'count' ? s.count?.seconds || 10 : it.kind === 'file' ? fileOf(s, it)?.dur || 0 : it.sec;
+const endOf = (c) => c.start + c.seconds * 1000;
+
+/** 전체 플레이의 지금 위치. { x, i, e(초), a(그 순서가 시작된 시각), playing } 또는 { hold: 카운트다운을 기다림 } 또는 { end: 다 끝남 } */
+export function runAt(s, t) {
+  const { items } = planOf(s), { run, count: c } = s, k = items.findIndex((x) => x.kind === 'count');
+  let i = items.findIndex((x) => x.id === run.id), a = run.at - run.off * 1000, playing = run.playing;
+  // 0시가 지나면 멈춰 있었더라도 카운트다운 다음 순서로 넘어간다
+  if (c && k >= 0 && t >= endOf(c) && run.at < endOf(c)) {
+    i = k + 1; a = endOf(c) + CHEER; playing = true;
+    if (t < a) return { cheer: true, i: k, a };
+  } else if (i < 0) return { end: true, i: items.length, a: t };
+  if (!playing) return { x: items[i], i, e: run.off, a: t - run.off * 1000, playing };
+  for (; i < items.length; i++) {
+    const x = items[i], d = lenOf(s, x) * 1000;
+    if (x.kind === 'count') return { hold: true, i, a };
+    if (t < a + d) return { x, i, e: Math.max(0, (t - a) / 1000), a, playing };
+    if (d) a += d + GAP;
+  }
+  return { end: true, i, a };
+}
+
+export function runView(s, t, failed) {
+  const w = runAt(s, t), { x } = w, still = { ...s, auto: true, video: null };
+  if (!x) return w.cheer || t >= NEW_YEAR || (s.count && t >= endOf(s.count)) ? { ...still, auto: false, scene: 'happy' } : { ...still, scene: 'wait' };
+  const { items } = planOf(s), up = items.slice(w.i + 1).find((y) => y.kind !== 'free'), next = up?.kind === 'file' ? up.src : null;
+  // 재생 중에는 시작 시각만, 멈춘 동안에는 멈춘 위치만 넘겨 그리는 값이 매번 바뀌지 않게 한다
+  const at = w.playing ? { off: 0, at: Math.round(w.a), playing: true } : { off: s.run.off, at: s.run.at, playing: false };
+  if (x.kind === 'news') return showView({ ...still, show: at, up: next }, t, failed);
+  if (x.kind === 'file') return { ...still, scene: 'video', up: next, video: { ...fileOf(s, x), n: 'run' + x.src, playing: at.playing, pos: at.off, at: at.at } };
+  return { ...still, scene: 'notice', notice: x.name, up: next };
+}

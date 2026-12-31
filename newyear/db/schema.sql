@@ -49,7 +49,7 @@ create or replace function public.ny_feed() returns jsonb language sql volatile 
     'cleared', coalesce((select (state->>'cleared')::bigint from ny.room where id = 1), 0))
 $$;
 
-create or replace function public.ny_ping(p_device text, p_nick text, p_face text default null) returns void language plpgsql security definer set search_path = '' as $$
+create or replace function public.ny_ping(p_device text, p_nick text, p_face text) returns void language plpgsql security definer set search_path = '' as $$
 declare v_face text := case when p_face ~ '^[a-z]{2,10}-[a-z]{2,6}$' then p_face end;
 begin
   if length(p_device) not between 16 and 64 or length(btrim(p_nick)) not between 1 and 12 then return; end if;
@@ -124,6 +124,7 @@ begin
   else return '{"error":"action"}';
   end if;
   -- 끝난 카운트다운은 다음 화면으로 넘어갈 때 치운다
+  if p_action in ('play', 'scene') then s := s - 'run'; end if;   -- 다른 화면을 띄우면 전체 플레이는 끝난다
   if p_action in ('play', 'scene') and jsonb_typeof(c) = 'object' and (c->>'start')::bigint + (c->>'seconds')::bigint * 1000 <= t then
     s := s || '{"count":null}';
   end if;
@@ -241,3 +242,18 @@ begin
 end $$;
 revoke all on function public.ny_plan(text, jsonb) from public;
 grant execute on function public.ny_plan(text, jsonb) to anon;
+
+-- 전체 플레이: 순서표를 처음부터 끝까지 잇는다. run = { id: 순서, off: 그 순서의 몇 초, at: 그 위치였던 시각, playing }
+create or replace function public.ny_run(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r jsonb; s jsonb; v_play boolean := coalesce((p->>'playing')::boolean, true);
+begin
+  r := public.ny_host(p_pass, 'auth');
+  if r ? 'error' then return r; end if;
+  if length(p->>'id') not between 1 and 200 or length(p->>'id') is null then return '{"error":"length"}'; end if;
+  update ny.room set updated_at = now(), state = state || jsonb_build_object('scene', 'wait', 'video', null, 'run', jsonb_build_object(
+    'id', p->>'id', 'off', greatest(0, coalesce((p->>'off')::numeric, 0)), 'playing', v_play,
+    'at', ny.ms(clock_timestamp()) + case when v_play then 800 else 0 end)) where id = 1 returning state into s;
+  return jsonb_build_object('ok', true, 'state', s);
+end $$;
+revoke all on function public.ny_run(text, jsonb) from public;
+grant execute on function public.ny_run(text, jsonb) to anon;

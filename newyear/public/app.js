@@ -2,6 +2,7 @@ import { player } from './player.js';
 import { fireworks, tick, chord, unlock, audio } from './fx.js';
 import { sound, loadSound } from './music.js';
 import { showView, elapsed } from './show.js';
+import { runView, CHEER, GAP, NEW_YEAR } from './run.js';
 import { mountReel } from './news-reel.js';
 import { pickPhoto, doodle, picture } from './pic.js';
 import { crowd } from './crowd.js';
@@ -10,7 +11,6 @@ import { STICKERS, EMOJI, sticker } from './stickers.js';
 
 const $ = (id) => document.getElementById(id);
 export const isHost = location.pathname.replace(/\/$/, '') === '/host';
-const NEW_YEAR = Date.parse('2027-01-01T00:00:00+09:00');
 const EVENING = NEW_YEAR - 6 * 3600e3;
 
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -19,7 +19,17 @@ let device = store.get('ny-device');
 if (!device) store.set('ny-device', device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''));
 
 let nick = '', state = null, offset = 0, fresh = 0;
-const now = () => Date.now() + offset;
+// 운영자의 가상 시뮬레이션: 이 화면의 시계만 warp 만큼 옮기고, 서버에서 온 실제 상태는 ghost 에 따로 받아 둔다
+let warp = 0, ghost = null;
+const now = () => Date.now() + offset + warp;
+export const rehearsal = {
+  on: () => !!ghost,
+  saved: () => ghost.real,
+  real: () => now() - warp,
+  start(at) { ghost = { real: state }; this.turn(at); },
+  turn(at) { warp = at - Date.now() - offset; },
+  stop() { const { real } = ghost; ghost = null; warp = 0; apply(real); stagePlayer.resync(); },
+};
 
 export async function post(path, body) {
   const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -168,7 +178,6 @@ let lastN = null, partyFor = null;
 const pad = (n) => String(n).padStart(2, '0');
 
 /* 카운트다운이 끝나고 잠시 축하한 뒤, 정해 둔 영상을 모든 화면이 스스로 이어 튼다 */
-const CHEER = 4000, GAP = 500;
 // 영상에 next 가 있으면 끝난 뒤 저절로 이어진다. at 부터 차례로 틀 때 지금 나올 영상을 찾는다
 function follow(v, at, t, tag) {
   for (; v; v = v.next) {
@@ -178,6 +187,7 @@ function follow(v, at, t, tag) {
 }
 const failed = new Set();
 function view(t) {
+  if (state.run) return runView(state, t, failed);
   const c = state.count, a = state.after;
   if (!c || t < c.start + c.seconds * 1000) {
     if (state.scene === 'show' && state.deck) return showView(state, t, failed);
@@ -198,15 +208,15 @@ let shownVideo;
 function draw() {
   if (!state) return;
   const t = now(), c = state.count, s = view(t);
-  const vkey = JSON.stringify([s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended, s.scene]]);
+  const vkey = JSON.stringify([s.scene, s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended, s.scene]]);
   if (vkey !== shownVideo) {
     shownVideo = vkey;
     drawDeck(s);
     $('app').classList.toggle('film', !!s.showing); people.fit();
     stagePlayer.set(s.scene === 'video' ? s.video : null);
-    stagePlayer.next(s.video?.next?.src || state.after?.src);
+    stagePlayer.next(s.up || s.video?.next?.src || state.after?.src);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
-    host?.state(s);
+    host?.state(s, state);
   }
   let phase = null, n = null;
   if (c) {
@@ -224,7 +234,7 @@ function draw() {
   $('happy').hidden = !happy;
   $('wait').hidden = happy || !!phase || s.scene !== 'wait';
   $('notice').hidden = happy || phase === 'ready' || phase === 'count' || s.scene !== 'notice';
-  $('notice-text').textContent = state.notice;
+  $('notice-text').textContent = s.notice;
   $('deck').hidden = happy || phase === 'ready' || phase === 'count' || s.scene !== 'deck';
   $('video').hidden = happy || s.scene !== 'video';
   const film = !happy && phase !== 'ready' && phase !== 'count' && s.showing, scene = film && s.reel;
@@ -309,7 +319,7 @@ export function apply(s) {
   $('quick').hidden = closed;
   if (closed) document.querySelector('dialog.doodle, dialog.photo')?.close();
   drawDeck(view(now()));
-  host?.state(view(now()));
+  host?.state(view(now()), state);
   draw();
 }
 export const videoTime = () => stagePlayer.time();
@@ -327,7 +337,8 @@ async function poll() {
     people.show(d);
     $('online').textContent = `${Math.max(d.online, 1)}명 함께하는 중`;
     // 운영자가 방금 누른 결과를, 그보다 오래된 응답이 덮지 않게 한다
-    if (started > localUntil && JSON.stringify(d.state) !== JSON.stringify(state)) apply(d.state);
+    if (ghost) { if (started > localUntil) ghost.real = d.state; }
+    else if (started > localUntil && JSON.stringify(d.state) !== JSON.stringify(state)) apply(d.state);
     if (fresh > 2) status('');
     fresh = 0;
   } catch { if (++fresh === 3) status('연결이 끊겨 다시 잇는 중이에요.', true); }
