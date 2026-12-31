@@ -12,13 +12,6 @@ function toast(text) {
   document.body.append(h('div', { id: 'toast', role: 'status', textContent: text }));
   toastTimer = setTimeout(() => document.getElementById('toast')?.remove(), 3500);
 }
-function parse(url) {
-  url = url.trim();
-  const m = url.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:.*[?&]v=|shorts\/|live\/|embed\/))([\w-]{11})/);
-  if (m) return { kind: 'yt', src: m[1] };
-  if (/^https:\/\/\S+\.(mp4|webm|m4v|mov)(\?\S*)?$/i.test(url)) return { kind: 'file', src: url };
-  return null;
-}
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function init(pass, now) {
@@ -54,22 +47,6 @@ export function init(pass, now) {
   const textB = btn('글 띄우기', () => text.value.trim() ? act('scene', { scene: 'notice', notice: text.value.trim() }) : toast('띄울 글을 적어 주세요.'));
 
   /* 영상 */
-  const url = h('input', { placeholder: '유튜브 주소 붙여넣기' }); url.setAttribute('aria-label', '영상 주소');
-  const live = h('input', { type: 'checkbox', id: 'live' });
-  const add = btn('목록에 추가', async () => {
-    const v = parse(url.value);
-    if (!v) return toast('유튜브 주소나 mp4 주소를 넣어 주세요.');
-    add.disabled = true;
-    let title = v.src.split('/').pop();
-    if (v.kind === 'yt') {
-      const r = await act('lookup', { id: v.src });
-      if (r?.title) title = r.title;
-      if (r && [401, 403].includes(r.status)) toast('이 영상은 유튜브가 외부 재생을 막아 둔 영상일 수 있어요. 미리 틀어 확인하세요.');
-      if (r && [400, 404].includes(r.status)) toast('찾을 수 없는 영상이에요. 비공개라면 ‘일부 공개’로 바꿔 주세요.');
-    }
-    if (await act('list', { list: [...s.list, { ...v, title: title.slice(0, 100), live: live.checked }] })) { url.value = ''; live.checked = false; }
-    add.disabled = false;
-  }, 'go');
   const items = h('ul');
   const afterB = (v) => {
     const on = s.after?.src === v.src, b = btn('카운트다운 뒤 자동 상영', () => act('after', { after: on ? null : v }, on ? '자동 상영을 껐어요.' : '카운트다운이 끝나면 이 영상이 이어서 나와요.'));
@@ -106,7 +83,9 @@ export function init(pass, now) {
       row(btn('고친 문구 저장', () => act('deck', { deck: { ...s.deck, items: f.map((x) => ({ ...x.it, title: x.title.value.trim(), body: x.body.value.trim() })) } }, '저장했어요.'), 'go')));
     edits.lastChild.style.marginTop = '10px';
   };
-  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), row(run, cover, prev, hold, next, off), dinfo, dlist, editor);
+  const loud = h('select', { onchange: () => act('deck', { deck: { ...s.deck, music: +loud.value } }) }, ...[[1.5, '크게'], [1, '보통'], [.5, '작게'], [0, '끄기']].map(([value, textContent]) => h('option', { value, textContent })));
+  const tune = h('label', { className: 'row hint' }, '배경음악', loud);
+  const news = h('section', { hidden: true }, h('h2', { textContent: '10대 뉴스' }), row(run, cover, prev, hold, next, off), tune, dinfo, dlist, editor);
   let deckKey = '';
   function drawNews() {
     news.hidden = !s.deck;
@@ -114,6 +93,7 @@ export function init(pass, now) {
     const on = s.scene === 'deck' || !!s.showing, n = s.deck.items.length;
     const clips = s.deck.items.some((it) => it.clip);
     run.hidden = !clips || on || s.showing; hold.hidden = !s.showing; hold.textContent = s.show?.playing ? '멈춤' : '이어서 상영';
+    tune.hidden = !clips; loud.value = s.deck.music ?? 1;
     cover.hidden = on; prev.hidden = off.hidden = next.hidden = !on;
     prev.disabled = s.card < (s.showing ? 1 : 0); next.disabled = s.card >= n - 1;
     const after = s.deck.items[on ? s.card + 1 : 0];
@@ -141,13 +121,17 @@ export function init(pass, now) {
   const panel = document.getElementById('panel');
   panel.append(
     sec('카운트다운', row(secs, h('span', { textContent: '초' }), start, arm, stop), cinfo),
-    sec('영상', row(url, add), h('label', { className: 'row hint' }, live, '유튜브 실시간 방송이에요'), controls, items),
+    sec('영상', items, controls),
     news,
     sec('화면', text, row(textB, waitB, happyB)),
+    sec('모두의 화면', row(
+      btn('모두 화면 맞추기', () => act('sync', { full: false }, '모든 화면을 지금 장면에 맞췄어요.'), 'go'),
+      btn('모두 새로고침', () => confirm('참여자와 운영자 화면을 모두 새로고침할까요? 휴대폰은 새로고침 뒤 화면을 한 번 눌러야 소리가 나와요.') && act('sync', { full: true }))),
+      h('p', { className: 'hint', textContent: '화면이 서로 어긋나면 "맞추기"를 먼저 눌러 보세요. 소리가 끊기지 않아요. "새로고침"은 화면을 처음부터 다시 열어요.' })),
     sec('채팅 관리', row(lock, who, wipe), people),
   );
   panel.hidden = false;
-  window.addEventListener('video-error', (e) => toast([101, 150, 153].includes(e.detail) ? '유튜브가 외부 재생을 막은 영상이에요. 다른 영상을 골라 주세요.' : '영상을 틀 수 없어요. 주소를 확인해 주세요.'));
+  window.addEventListener('video-error', (e) => toast('영상을 틀 수 없어요. 잠시 뒤 다시 눌러 주세요.'));
 
   return {
     say: async (body) => !!(await act('say', { body })),
@@ -163,11 +147,10 @@ export function init(pass, now) {
       controls.hidden = !s.video || !!s.showing;
       if (s.video) { pp.textContent = s.video.playing ? '일시정지' : '이어서 재생'; seekRow.hidden = back.hidden = fwd.hidden = !!s.video.live; }
       drawNews();
-      items.replaceChildren(...s.list.map((v, i) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
+      items.replaceChildren(...s.list.map((v) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
         h('span', { textContent: v.title + (v.live ? ' (실시간)' : '') }),
         btn('모두에게 틀기', () => act('play', { video: v }), 'go'),
-        ...(v.dur ? [afterB(v)] : []),
-        btn('빼기', () => act('list', { list: s.list.filter((_, j) => j !== i) })))));
+        ...(v.dur ? [afterB(v)] : [])))));
     },
     draw(t) {
       if (!s) return;

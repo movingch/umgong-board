@@ -5,7 +5,7 @@ let last = null, at = 0, pending = null;
 
 export default async function feed(req, res) {
   try {
-    if (Date.now() - at > 700) {
+    if (Date.now() - at > 300) {
       pending ||= rpc('ny_feed').then((d) => { last = d; at = Date.now(); }).finally(() => { pending = null; });
       await pending;
     }

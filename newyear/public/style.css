@@ -60,6 +60,7 @@ button { cursor: pointer; border: 0; touch-action: manipulation; }
 #video iframe, #video video { width: 100%; height: 100%; border: 0; object-fit: contain; }
 #sound { position: absolute; left: 50%; bottom: 14%; translate: -50%; background: var(--sun); color: #1b0a02; font-weight: 700; padding: 12px 24px; border-radius: 99px; z-index: 3; }
 #count { background: rgb(11 16 48 / .62); z-index: 4; }
+#touch { position: absolute; top: 12px; left: 50%; translate: -50%; white-space: nowrap; background: var(--sun); color: #1b0a02; font-weight: 700; padding: 10px 20px; border-radius: 99px; z-index: 4; }
 #count-ready { font: 500 clamp(18px, 3.6vw, 34px) var(--display); }
 #count-num { font: 700 clamp(150px, 44vw, 400px)/1 var(--display); }
 #app.tall #count-num { font-size: min(44vw, 38dvh); }
@@ -156,11 +157,39 @@ button:disabled { opacity: .45; cursor: default; }
   .host-mode #stage { position: sticky; top: 0; z-index: 10; }
   .host-mode #chat { height: 80dvh; }
 }
+/* 휴대폰 참여자 화면: 채팅이 보이는 자리를 가장 넓게 */
+body { overscroll-behavior: none; }
+#chat:has(#tray:not([hidden])) #quick { display: none; }
+@media (max-width: 899px) {
+  html:not(.host-mode) #chat header { position: absolute; inset: 6px 10px auto auto; z-index: 1; padding: 2px 10px; border: 0; border-radius: 99px; background: rgb(255 255 255 / .88); box-shadow: 0 1px 4px rgb(11 16 48 / .15); pointer-events: none; }
+  html:not(.host-mode) #chat h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #online { font-size: 13px; }
+  #msgs { padding: 10px 12px; gap: 7px; }
+  .m b { font-size: 12px; }
+  .sticker { width: 100px; }
+  #quick { padding: 6px 12px 0; } #quick button { min-height: 40px; }
+  #say { padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); gap: 6px; }
+  #tray .tabs button { min-height: 40px; }
+  html:not(.host-mode) #app.clip #stage { height: min(calc(56.25vw + var(--strip)), 54dvh); }
+  html:not(.host-mode) #app.upright #stage { height: 56dvh; }
+  #jump { bottom: 116px; }
+}
+/* 자판이 올라온 동안: 영상은 작게 남기고 채팅을 보여 준다 */
+@media (max-width: 559px) {
+  html:not(.host-mode) #app.typing #stage { aspect-ratio: auto; height: min(56.25vw, calc(var(--vh, 100dvh) * .42)); }
+  #app.typing #quick { display: none; }
+  #app.typing #say { padding-bottom: 8px; }
+  #app.typing.clip { --strip: 0px; }
+  #app.typing.clip #reel { display: none; }
+  #app.typing #jump { bottom: 72px; }
+}
 @media (min-width: 1100px) { #app { --strip: 130px; } }
-@media (min-width: 900px), (orientation: landscape) and (max-height: 500px) {
+/* 자판이 올라와 세로 화면이 납작해진 것을 가로 화면으로 잘못 보지 않도록 560px부터 */
+@media (min-width: 900px), (min-width: 560px) and (orientation: landscape) and (max-height: 500px) {
   #app { grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(280px, 28vw, 400px); }
-  #left { height: 100%; min-height: 0; }
-  #stage, #app.tall #stage, #app.upright #stage, #app.clip #stage { height: 100%; aspect-ratio: auto; }
+  #left { height: 100%; min-height: 0; padding-left: env(safe-area-inset-left); background: var(--night); }
+  #chat { padding-right: env(safe-area-inset-right); }
+  #stage, #app.tall #stage, html:not(.host-mode) #app.upright #stage, html:not(.host-mode) #app.clip #stage, html:not(.host-mode) #app.typing #stage { height: 100%; aspect-ratio: auto; }
   .big { font-size: clamp(48px, 9vw, 150px); }
   #happy .big { font-size: clamp(80px, 19vw, 320px); }
   #app.tall #count-num { font-size: min(34vw, 66dvh); }

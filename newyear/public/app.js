@@ -1,6 +1,7 @@
 import { player } from './player.js';
-import { fireworks, tick, chord, unlock } from './fx.js';
-import { showView } from './show.js';
+import { fireworks, tick, chord, unlock, audio } from './fx.js';
+import { music, loadMusic } from './music.js';
+import { showView, elapsed } from './show.js';
 import { mountReel } from './news-reel.js';
 import { STICKERS, EMOJI, sticker } from './stickers.js';
 
@@ -10,6 +11,7 @@ const NEW_YEAR = Date.parse('2027-01-01T00:00:00+09:00');
 const EVENING = NEW_YEAR - 6 * 3600e3;
 
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const tab = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
 let device = store.get('ny-device');
 if (!device) store.set('ny-device', device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''));
 
@@ -143,6 +145,8 @@ function buildTray() {
 }
 face.onclick = () => openTray(tray.hidden);
 $('body').addEventListener('focus', () => openTray(false));
+// 보내기를 눌러도 자판이 내려가지 않게
+$('send').addEventListener('pointerdown', (e) => { if (document.activeElement === $('body')) e.preventDefault(); });
 
 /* 무대 */
 const stagePlayer = player($('video'), $('sound'), now, (id) => { failed.add(id); draw(); });
@@ -197,6 +201,9 @@ function draw() {
   $('reel').hidden = !film;
   if (film) reel.update({ ...s.reel, item: s.deck.items[s.card] || { title: s.deck.title }, index: s.card, total: s.deck.items.length, playing: s.show.playing });
   else reel.clear();
+  // 배경음악: 카드에서는 크게, 클립에서는 방송 음성 밑에 작게
+  const level = s.deck?.music ?? 1, band = s.showing && !happy && phase !== 'ready' && phase !== 'count' && !s.ended;
+  music(band ? { t: elapsed(s.show, t), phase: s.reel?.phase || 'stay', card: s.card, into: s.reel?.t ?? 9, level: s.show.playing ? level : 0 } : null);
 
   if (n !== lastN) {
     lastN = n;
@@ -241,8 +248,23 @@ function drawDeck(s) {
   $('deck-page').textContent = it ? `${s.card + 1} / ${items.length}` : '';
   d.classList.remove('turn'); void d.offsetWidth; d.classList.add('turn');
 }
+/* 운영자가 누른 '모두 맞추기'와 '모두 새로고침' */
+let synced = 0;
+function obey(s) {
+  const n = s.sync?.n || 0, before = Math.max(synced, +tab.get('ny-sync') || 0), first = !state;
+  if (n <= before) return;
+  synced = n; tab.set('ny-sync', n);
+  if (first) return;
+  if (s.sync.full) {
+    tab.set('ny-again', 1); tab.set('ny-draft', isHost ? '' : $('body').value);
+    return void setTimeout(() => location.reload(), Math.random() * 400);
+  }
+  failed.clear(); syncClock().then(() => { stagePlayer.resync(); draw(); });
+}
 export function apply(s) {
+  obey(s);
   state = s;
+  if (s.deck?.items.some((it) => it.clip)) loadMusic();
   const closed = !s.chatOpen && !isHost;
   $('body').disabled = face.disabled = $('send').disabled = closed;
   if (closed) openTray(false);
@@ -271,7 +293,7 @@ async function poll() {
     if (fresh > 2) status('');
     fresh = 0;
   } catch { if (++fresh === 3) status('연결이 끊겨 다시 잇는 중이에요.', true); }
-  setTimeout(poll, (fresh ? 2500 : 1300) + Math.random() * 400);
+  setTimeout(poll, (fresh ? 2500 : 850) + Math.random() * 200);
 }
 const ping = () => post('ping', { device, nick: nick || '진행자' }).catch(() => {});
 
@@ -308,11 +330,36 @@ $('enter-form').onsubmit = async (e) => {
   dlg.close(); $('app').inert = false;
   ping(); setInterval(ping, 30000);
   setInterval(syncClock, 5 * 60000);
-  setInterval(draw, 100);
+  setInterval(draw, 100); awake();
   poll();
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open) syncClock(); });
+// 보고 있는 동안 휴대폰 화면이 꺼지지 않게
+const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open) { awake(); syncClock().then(() => stagePlayer.resync()); } });
+
+// 강제로 새로고침된 화면은 이름을 다시 묻지 않고 들어간다. 소리는 브라우저 규칙 때문에 한 번 눌러야 나온다.
+addEventListener('pointerup', () => {
+  if (dlg.open) return;
+  $('touch').hidden = true;
+  if (audio()?.state === 'running') return;
+  unlock(); stagePlayer.warm(); stagePlayer.sound();
+});
+if (tab.get('ny-again')) {
+  tab.set('ny-again', '');
+  $('body').value = tab.get('ny-draft') || '';
+  if ($('nick').value.trim()) {
+    $('enter-form').requestSubmit();
+    dlg.addEventListener('close', () => setTimeout(() => { $('touch').hidden = audio()?.state === 'running'; }, 400), { once: true });
+  }
+}
 
 // 휴대폰 자판이 올라와도 입력창이 가려지지 않게
 const vv = window.visualViewport;
-if (vv && !isHost) vv.addEventListener('resize', () => { $('app').style.setProperty('--vh', vv.height + 'px'); window.scrollTo(0, 0); });
+let full = { w: 0, h: 0 };
+const sizeUp = () => {
+  if (vv.width !== full.w) full = { w: vv.width, h: 0 };
+  full.h = Math.max(full.h, vv.height);
+  $('app').classList.toggle('typing', full.h - vv.height > 130);
+};
+if (vv && !isHost) sizeUp();
+if (vv && !isHost) vv.addEventListener('resize', () => { sizeUp(); $('app').style.setProperty('--vh', vv.height + 'px'); window.scrollTo(0, 0); });

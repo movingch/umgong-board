@@ -1,5 +1,6 @@
 let ac;
 export function unlock() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} }
+export const audio = () => ac;
 function tone(f, at, len, vol, type = 'sine') {
   if (!ac || ac.state !== 'running') return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;

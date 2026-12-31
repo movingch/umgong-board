@@ -23,7 +23,7 @@ function silence() {
 
 export function player(box, soundBtn, now, onFail) {
   // yt는 한 번 만들면 계속 쓴다. 새로 만들면 휴대폰에서 켜 둔 소리가 다시 꺼지기 때문이다.
-  let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false;
+  let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false, lead = 0, tight = 0, moved = false;
   const src = () => alt < 0 ? v.src : v.alts[alt].id;
   const shift = () => alt < 0 || !v.alts ? 0 : v.alts[alt].start - v.start;
   const target = () => Math.max(0, v.pos + shift() + (v.playing ? Math.max(0, now() - v.at) / 1000 : 0));
@@ -94,8 +94,14 @@ export function player(box, soundBtn, now, onFail) {
     if (!v.live && now() < v.at) return;
     if (get.playing()) {
       stuck = 0;
-      // 느린 인터넷에서 계속 되감기지 않도록 4초에 한 번만 맞춘다
-      if (!v.live && (media || st() === 1) && Math.abs(get.time() - t) > 2.5 && Date.now() - sought > 4000) seek(t);
+      // 느린 인터넷에서 계속 되감기지 않도록 4초에 한 번만 맞춘다. 옮기는 데 걸린 시간(lead)만큼 다음에는 앞질러 간다
+      const gap = t - get.time();
+      if (!v.live && (media || st() === 1) && Date.now() - sought > 4000) {
+        if (Math.abs(gap) > (tight ? .35 : 1.2)) {
+          if (moved && Math.abs(gap) < 3) lead = Math.max(0, Math.min(2, lead + gap));
+          seek(t + lead); moved = true; if (tight) tight--;
+        } else { moved = false; tight = 0; }
+      }
     } else {
       play();
       // 휴대폰이 소리 나는 자동 재생을 막으면, 소리를 끄고 틀어 준다
@@ -110,6 +116,8 @@ export function player(box, soundBtn, now, onFail) {
     warm: () => { loadApi().catch(() => {}); const quiet = silence(); for (const f of files) if (!f.dataset.src) { f.src = quiet; f.play().catch(() => {}); } },
     next: (s) => { if (s && media !== files[1]) load(files[1], s); },
     time: () => ({ t: get.time(), d: get.dur() }),
+    resync() { sought = 0; tight = 3; moved = false; sync(); },
+    sound() { if (v && !soundBtn.hidden) soundBtn.click(); },
     set(to) {
       v = to;
       if (!v) { if (key) { key = null; rest(); } return; }

@@ -165,3 +165,17 @@ begin
 end $$;
 revoke all on function public.ny_show(text, jsonb) from public;
 grant execute on function public.ny_show(text, jsonb) to anon;
+
+-- 모든 화면을 한꺼번에 다시 맞추거나(full=false) 새로고침한다(full=true).
+create or replace function public.ny_sync(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r jsonb; s jsonb;
+begin
+  r := public.ny_host(p_pass, 'auth');
+  if r ? 'error' then return r; end if;
+  update ny.room set updated_at = now(), state = state || jsonb_build_object('sync', jsonb_build_object(
+    'n', ny.ms(clock_timestamp()), 'full', coalesce((p->>'full')::boolean, false)))
+  where id = 1 returning state into s;
+  return jsonb_build_object('ok', true, 'state', s);
+end $$;
+revoke all on function public.ny_sync(text, jsonb) from public;
+grant execute on function public.ny_sync(text, jsonb) to anon;
