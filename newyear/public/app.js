@@ -1,6 +1,7 @@
 import { player } from './player.js';
 import { fireworks, tick, chord, unlock } from './fx.js';
 import { showView } from './show.js';
+import { mountReel } from './news-reel.js';
 import { STICKERS, EMOJI, sticker } from './stickers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -159,17 +160,16 @@ function view(t) {
   if (!a || t < at || t >= at + a.dur * 1000) return { ...state, scene: 'happy', video: null };
   return { ...state, scene: 'video', auto: true, video: { ...a, n: 'after' + c.start, playing: true, pos: 0, at } };
 }
+const reel = mountReel($('reel'));
 let shownVideo;
 function draw() {
   if (!state) return;
   const t = now(), c = state.count, s = view(t);
-  const vkey = JSON.stringify([s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended]]);
+  const vkey = JSON.stringify([s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended, s.scene]]);
   if (vkey !== shownVideo) {
     shownVideo = vkey;
     drawDeck(s);
     $('app').classList.toggle('clip', !!s.clip);
-    $('caption').hidden = !s.clip;
-    if (s.clip) { $('caption').children[0].textContent = s.clip.no; $('caption').children[1].textContent = s.clip.title; }
     stagePlayer.set(s.scene === 'video' ? s.video : null);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
     host?.state(s);
@@ -184,7 +184,7 @@ function draw() {
   const happy = (phase === 'done' && !s.auto) || (state.scene === 'happy' && !phase);
   const key = c?.start;
 
-  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || s.scene === 'deck');
+  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || s.scene === 'deck' || s.scene === 'reel');
   $('count').hidden = phase !== 'ready' && phase !== 'count';
   $('count-ready').hidden = phase !== 'ready';
   $('happy').hidden = !happy;
@@ -193,6 +193,10 @@ function draw() {
   $('notice-text').textContent = state.notice;
   $('deck').hidden = happy || phase === 'ready' || phase === 'count' || s.scene !== 'deck';
   $('video').hidden = happy || s.scene !== 'video';
+  const film = s.reel && !happy && phase !== 'ready' && phase !== 'count';
+  $('reel').hidden = !film;
+  if (film) reel.update({ ...s.reel, item: s.deck.items[s.card] || { title: s.deck.title }, index: s.card, total: s.deck.items.length, playing: s.show.playing });
+  else reel.clear();
 
   if (n !== lastN) {
     lastN = n;
