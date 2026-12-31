@@ -239,6 +239,10 @@ function draw() {
   if (!state) return;
   if (armed(state) && fired(state, now()) !== state) return apply(state);
   const t = now(), c = state.count; let s = view(t);
+  // 기다리는 영상의 자막(list[].note). 영상을 못 여는 화면에도 똑같이 나온다
+  const note = s.held && s.video.note;
+  if (note) $('note').textContent = note;
+  $('app').classList.toggle('noted', !!note);
   // 잠긴 영상을 아직 열지 못한 화면에서는 대기 화면을 둔 채 노래만 틀고, 열리면 그 자리부터 영상으로 바뀐다
   if (s.held && !opened(s.video.src)) s = { ...s, scene: 'wait', video: null, song: s.video.song && { ...s.video, src: s.video.song, n: 'song' } };
   const calm = resting(s, t);

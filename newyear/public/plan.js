@@ -163,10 +163,10 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
   // 기다리는 동안 나올 노래와 사진. 넣으면 간격도 그 길이에 맞춘다
   const holds = h('span', { className: 'row' });
   const holdKey = () => s.list.filter((v) => v.wait).map((v) => {
-    const on = planOf(s).hold === v.src, b = btn(v.title, () => edit((_, p) => { if (on) delete p.hold; else { p.hold = v.src; p.gap = Math.ceil(v.dur); p.start = startOf({ ...s, plan: p }); } again(p); }, on ? '기다리는 동안 대기 화면만 나와요.' : '기다리는 동안 나오게 하고, 간격을 그 길이에 맞췄어요.'));
+    const on = planOf(s).hold === v.src, b = btn(`카운트다운 앞에 ${v.title}`, () => edit((_, p) => { if (on) delete p.hold; else { p.hold = v.src; p.gap = Math.ceil(v.dur); p.start = startOf({ ...s, plan: p }); } again(p); }, on ? '기다리는 동안 대기 화면만 나와요.' : '기다리는 동안 나오게 하고, 간격을 그 길이에 맞췄어요.'));
     b.setAttribute('aria-pressed', on); return b;
   });
-  const gapRow = h('div', { className: 'row hint gaprow' }, h('span', { textContent: '카운트다운 앞' }), gapMin, '분', gapSec, '초', holds);
+  const gapRow = h('div', { className: 'row hint gaprow' }, h('span', { textContent: '카운트다운 앞' }), gapMin, '분', gapSec, '초');
   gapRow.oninput = () => { clearTimeout(typed); typed = setTimeout(setGap, 1500); };
   gapRow.addEventListener('focusout', (e) => { if (typed && !gapRow.contains(e.relatedTarget)) setGap(true); });
   const all = btn('▶ 전체 플레이', toggle, 'hot all'), rest = btn('대기 화면', () => act('scene', { scene: 'wait' }, '대기 화면을 띄웠어요.')), sim = btn('가상 시뮬레이션', simulate, 'sim'), skip = btn('다음 순서 5초 전으로', nearNext), info = h('p', { className: 'where num' });
@@ -344,6 +344,6 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     if (simOn && rehearsal.real() > startOf(rehearsal.saved()) - 60e3 && rehearsal.real() < NEW_YEAR + 1800e3) { rehearsal.stop(); toast('본 순서 시작이 가까워 시뮬레이션을 끝냈어요.'); }
   }
   const el = h('section', { id: 'plan' }, h('div', { className: 'row deckbar' }, h('h2', { textContent: '오늘 순서' }), all, rest, sim, skip, h('div', { className: 'row times' }, h('label', { className: 'row hint' }, '시작 시각', begin), self, gapRow)), note,
-    track, h('div', { className: 'row under' }, tools, info, spare), h('div', { className: 'row under' }, free, adds), h('p', { className: 'hint', textContent: '칸을 한 번 누르면 고르고, 두 번 누르면 바로 시작해요. 잡아서 옆으로 끌면 순서가 바뀌어요. 위의 막대를 끌면 진행 위치가 옮겨지고 참여자 화면도 함께 움직여요.' }));
+    track, h('div', { className: 'row under' }, tools, info, spare), h('div', { className: 'row under' }, free, adds, holds), h('p', { className: 'hint', textContent: '칸을 한 번 누르면 고르고, 두 번 누르면 바로 시작해요. 잡아서 옆으로 끌면 순서가 바뀌어요. 위의 막대를 끌면 진행 위치가 옮겨지고 참여자 화면도 함께 움직여요.' }));
   return { el, mark, draw, chain, at, seek, toggle, state(next, saved) { s = next; raw = saved; draw(now(), true); } };
 }

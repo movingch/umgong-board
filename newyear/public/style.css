@@ -370,3 +370,10 @@ body { overscroll-behavior: none; }
   #app.full:not(.upright) #stage { left: 100vw !important; width: 100dvh !important; height: 100vw !important; transform-origin: 0 0; transform: rotate(90deg); }
   #app.full:not(.upright) #wide { top: calc(10px + env(safe-area-inset-right)); right: calc(14px + env(safe-area-inset-bottom)); }
 }
+
+/* 카운트다운을 기다리는 영상 위의 자막. 얼굴이 주로 위쪽에 있어 아래에 얇게 깐다 */
+#note { position: absolute; inset: auto 0 0; z-index: 2; padding: 9cqh 4cqw max(3.5cqh, 8px); text-align: center; text-wrap: balance; font-size: clamp(13px, min(3cqw, 5.6cqh), 46px); line-height: 1.45; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgb(0 0 0 / .8); background: linear-gradient(#0000, rgb(5 8 26 / .62) 45%, rgb(5 8 26 / .8)); opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
+.noted #note { opacity: 1; }
+#app.noted #wait { padding-bottom: 23cqh; gap: 3cqh; }
+#app.noted #eve { font-size: min(5.6cqw, 10cqh); }
+#app.noted #sound { bottom: 30%; }
