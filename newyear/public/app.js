@@ -2,7 +2,7 @@ import { player, stash, opened } from './player.js';
 import { fireworks, tick, chord, unlock, audio } from './fx.js';
 import { sound, loadSound, rush } from './music.js';
 import { showView, elapsed, total } from './show.js';
-import { runView, held, firstAfter, CHEER, GAP, NEW_YEAR } from './run.js';
+import { runView, held, holdOf, firstAfter, CHEER, GAP, NEW_YEAR } from './run.js';
 import { mountReel } from './news-reel.js';
 import { pickPhoto, doodle, picture } from './pic.js';
 import { crowd } from './crowd.js';
@@ -224,11 +224,23 @@ function plain(t) {
 }
 const reel = mountReel($('reel')), strip = mountReel($('strip'));
 let shownVideo;
+// 대기 화면이 떠 있는 동안 되풀이되는 노래. 모든 화면이 같은 자리를 듣는다
+const REST = { src: '/media/wait-loop.mp3', kind: 'file', loop: true, n: 'rest', dur: 192.552, playing: true, pos: 0, at: NEW_YEAR - 864e5 };
+// 노래를 얼마나 크게 틀지(0은 틀지 않음). 카운트다운이나 곧 이어질 영상 앞에서 4초 동안 잦아든다
+function resting(s, t) {
+  const c = state.count, v = holdOf(state);
+  if (s.scene !== 'wait' || s.song) return 0;
+  if (!c || t >= c.start + c.seconds * 1000) return 1;
+  const end = v && c.start + c.seconds * 1000 === NEW_YEAR ? c.start - v.dur * 1000 - 1500 : c.start - 5000;
+  return Math.max(0, Math.min(1, (end - t) / 4000));
+}
 function draw() {
   if (!state) return;
   const t = now(), c = state.count; let s = view(t);
   // 잠긴 영상을 아직 열지 못한 화면에서는 대기 화면을 둔 채 노래만 틀고, 열리면 그 자리부터 영상으로 바뀐다
   if (s.held && !opened(s.video.src)) s = { ...s, scene: 'wait', video: null, song: s.video.song && { ...s.video, src: s.video.song, n: 'song' } };
+  const calm = resting(s, t);
+  if (calm) s = { ...s, song: REST };
   // 0시에 바로 나올 영상은 기다리는 동안 미리 받아 둔다
   const up = s.up || s.video?.next?.src || state.after?.src || (t > NEW_YEAR - 600e3 && firstAfter(state)) || null;
   if (!$('enter').open) for (const v of state.list) if (v.key) stash(v);
@@ -271,7 +283,7 @@ function draw() {
   put($('reel'), reel, !!scene && scene.phase !== 'clip');
   put($('strip'), strip, !!scene && scene.phase === 'clip' && !s.veil);
   $('veil').classList.toggle('on', !!film && !!s.veil);
-  stagePlayer.volume(film ? s.volume ?? 1 : 1);
+  stagePlayer.volume(film ? s.volume ?? 1 : calm || 1);
   sound(film && !s.ended ? { t: elapsed(s.show, t), phase: s.reel?.phase || 'stay', card: s.card, into: s.reel?.t ?? 9, rise: s.veil, voice: s.voice, playing: s.show.playing, level: s.deck.music ?? 1 } : null);
 
   const drums = rush(c && t >= c.start - 5000 && t < c.start + c.seconds * 1000 ? (c.start - t) / 1000 + c.seconds : null);

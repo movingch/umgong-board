@@ -46,7 +46,7 @@ export function player(box, soundBtn, now, onFail) {
   let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false, lead = 0, tight = 0, moved = false, vol = 100, soon;
   const src = () => alt < 0 ? v.src : v.alts[alt].id;
   const shift = () => alt < 0 || !v.alts ? 0 : v.alts[alt].start - v.start;
-  const target = () => Math.max(0, v.pos + shift() + (v.playing ? Math.max(0, now() - v.at) / 1000 : 0));
+  const target = () => { const t = Math.max(0, v.pos + shift() + (v.playing ? Math.max(0, now() - v.at) / 1000 : 0)); return v.loop ? t % v.dur : t; };
   const el = () => v && (v.kind === 'file' ? media : ready ? yt : null);
   const st = () => ready ? yt.getPlayerState?.() : -1;
   const get = {
@@ -82,7 +82,7 @@ export function player(box, soundBtn, now, onFail) {
     if (v.kind === 'file') {
       media = files.find((f) => f.dataset.src === v.src) || files[0];
       load(media, v.src);
-      media.muted = false; media.currentTime = target();
+      media.muted = false; media.volume = vol / 100; media.loop = !!v.loop; media.currentTime = target();
       box.append(media);
       return void sync();
     }
@@ -104,7 +104,7 @@ export function player(box, soundBtn, now, onFail) {
     if (!v) return;
     if (!key) { key = v.n; build(); return; }
     if (!el() || (media && !media.getAttribute('src'))) return;
-    const t = target(), d = get.dur(), over = !v.live && d > 0 && t >= d - .5;
+    const t = target(), d = get.dur(), over = !v.live && !v.loop && d > 0 && t >= d - .5;
     if (!v.playing || over) {
       if (get.playing() && !over) pause();
       if (!v.playing && !v.live && Math.abs(get.time() - t) > 1) seek(t);
@@ -116,7 +116,8 @@ export function player(box, soundBtn, now, onFail) {
     if (get.playing()) {
       stuck = 0;
       // 느린 인터넷에서 계속 되감기지 않도록 4초에 한 번만 맞춘다. 옮기는 데 걸린 시간(lead)만큼 다음에는 앞질러 간다
-      const gap = t - get.time();
+      let gap = t - get.time();
+      if (v.loop && Math.abs(gap) > v.dur / 2) gap -= Math.sign(gap) * v.dur;   // 끝과 처음을 넘나들 때
       if (!v.live && (media || st() === 1) && Date.now() - sought > 4000) {
         if (Math.abs(gap) > (tight ? .35 : 1.2)) {
           if (moved && Math.abs(gap) < 3) lead = Math.max(0, Math.min(2, lead + gap));
@@ -135,7 +136,7 @@ export function player(box, soundBtn, now, onFail) {
   setInterval(sync, 1000);
 
   return {
-    warm: () => { loadApi().catch(() => {}); const quiet = silence(); for (const f of files) if (!f.dataset.src) { f.src = quiet; f.play().catch(() => {}); } },
+    warm: () => { loadApi().catch(() => {}); const quiet = silence(); for (const f of files) if (!f.dataset.src) { f.src = quiet; f.play().catch(() => {}); } else if (f !== media && f.paused) f.load(); },   // 누른 순간에 다시 받아야 나중에 소리가 난다
     // 쉬고 있는 재생기에 다음 영상을 미리 받는다
     next: (s) => { if (s && !files.some((f) => f.dataset.src === s)) load(files.find((f) => f !== media && f !== files[0]) || files[0], s); },
     time: () => ({ t: get.time(), d: get.dur() }),
