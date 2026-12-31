@@ -150,7 +150,10 @@ begin
   if p ? 'after' then
     update ny.room set updated_at = now(), state = state || jsonb_build_object('after', p->'after') where id = 1 returning state into s;
   else
-    update ny.room set updated_at = now(), state = state || jsonb_build_object('count', null, 'scene', 'video', 'video',
+    update ny.room set updated_at = now(), state = state
+      -- 앞으로 예약된 카운트다운은 그대로 둔다
+      || case when jsonb_typeof(state->'count') = 'object' and (state->'count'->>'start')::bigint > t then '{}' else '{"count":null}'::jsonb end
+      || jsonb_build_object('scene', 'video', 'video',
       (p->'video') || jsonb_build_object('playing', (p->>'playing')::boolean, 'pos', greatest(0, (p->>'pos')::numeric), 'at', t))
     where id = 1 returning state into s;
   end if;

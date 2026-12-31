@@ -48,7 +48,17 @@ export function schedule(s, t, videoAt) {
 
 export function timeline({ act, now, toast, videoTime, newsButtons, playFile, startCount, afterButton }) {
   let s = null, key = '', last = 0, rows = [], drag = null;
-  const save = (plan, done) => act('plan', { plan }, done);
+  // 뒤 순서에 '이어서 자동'이 켜져 있으면 그 영상을 달아 보낸다
+  const chain = (v, plan = planOf(s)) => {
+    const i = plan.items.findIndex((x) => x.src === v.src), x = i >= 0 && plan.items[i + 1], f = x?.auto && x.kind === 'file' && fileOf(s, x);
+    const { next, ...own } = v;
+    return f ? { ...own, next: chain(f, plan) } : own;
+  };
+  const save = async (plan, done) => {
+    const r = await act('plan', { plan }, done), a = s.after && chain(s.after, plan);
+    if (r && a && JSON.stringify(a) !== JSON.stringify(s.after)) await act('after', { after: a });
+    return r;
+  };
   const edit = (f, done) => { const p = structuredClone(planOf(s)); f(p.items, p); return save(p, done); };
   const mark = (id) => { const p = planOf(s); if (p.items.some((x) => x.id === id)) { const at = Math.round(now()); return save({ ...p, now: id, at, began: { ...p.began, [id]: at } }); } };
   const move = (from, to) => edit((l) => { const [x] = l.splice(from, 1); l.splice(to, 0, x); });
@@ -83,6 +93,10 @@ export function timeline({ act, now, toast, videoTime, newsButtons, playFile, st
       if (x.kind === 'news' && (on || s.show?.playing === false)) acts.append(...newsButtons());
       else if (!on) { if (!(x.kind === 'count' && s.count && sch.out[i].state === 'wait')) acts.append(btn('시작', () => run(x), 'go')); }
       if (x.kind === 'file' && plan.items[i - 1]?.kind === 'count' && fileOf(s, x)) acts.append(afterButton(fileOf(s, x)));
+      if (x.kind === 'file' && plan.items[i - 1]?.kind === 'file') {
+        const b = btn('앞 영상에 이어서 자동', () => edit((l) => { l[i].auto = !x.auto; }, x.auto ? '자동으로 잇지 않아요.' : '앞 영상이 끝나면 저절로 이어져요.'));
+        b.setAttribute('aria-pressed', !!x.auto); acts.append(b);
+      }
       if (x.kind === 'free') {
         const m = h('input', { type: 'number', min: 1, max: 180, value: Math.round(x.sec / 60), inputMode: 'numeric', onchange: () => edit((l) => { l[i].sec = Math.max(1, Math.min(180, Math.round(+m.value) || 1)) * 60; }) });
         m.setAttribute('aria-label', `${x.name} 길이(분)`); acts.append(m, '분');
@@ -132,5 +146,5 @@ export function timeline({ act, now, toast, videoTime, newsButtons, playFile, st
   }
   const el = h('section', { id: 'plan' }, h('div', { className: 'row' }, h('h2', { textContent: '오늘 순서' }), h('label', { className: 'row hint' }, '시작 시각', begin)), spare, bar, list,
     adds, free, h('p', { className: 'hint', textContent: '시각은 예정이에요. 늦어지면 뒤 순서의 시각도 함께 밀려요. 다음 순서는 "시작"을 눌러야 나와요.' }));
-  return { el, mark, draw, state(next) { s = next; draw(now(), true); } };
+  return { el, mark, draw, chain, state(next) { s = next; draw(now(), true); } };
 }

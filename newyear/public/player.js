@@ -60,7 +60,7 @@ export function player(box, soundBtn, now, onFail) {
   async function build() {
     rest(); alt = -1;
     if (v.kind === 'file') {
-      media = files[1].dataset.src === v.src ? files[1] : files[0];
+      media = files.find((f) => f.dataset.src === v.src) || files[0];
       load(media, v.src);
       media.muted = false; media.currentTime = target();
       box.append(media);
@@ -114,7 +114,8 @@ export function player(box, soundBtn, now, onFail) {
 
   return {
     warm: () => { loadApi().catch(() => {}); const quiet = silence(); for (const f of files) if (!f.dataset.src) { f.src = quiet; f.play().catch(() => {}); } },
-    next: (s) => { if (s && media !== files[1]) load(files[1], s); },
+    // 쉬고 있는 재생기에 다음 영상을 미리 받는다
+    next: (s) => { if (s && !files.some((f) => f.dataset.src === s)) load(files.find((f) => f !== media && f !== files[0]) || files[0], s); },
     time: () => ({ t: get.time(), d: get.dur() }),
     volume(x) {
       x = Math.round(x * 20) * 5;

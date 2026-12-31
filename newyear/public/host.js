@@ -49,7 +49,7 @@ export function init(pass, now) {
   /* 영상 */
   const items = h('ul');
   const afterB = (v) => {
-    const on = s.after?.src === v.src, b = btn('카운트다운 뒤 자동 상영', () => act('after', { after: on ? null : v }, on ? '자동 상영을 껐어요.' : '카운트다운이 끝나면 이 영상이 이어서 나와요.'));
+    const on = s.after?.src === v.src, b = btn('카운트다운 뒤 자동 상영', () => act('after', { after: on ? null : plan.chain(v) }, on ? '자동 상영을 껐어요.' : '카운트다운이 끝나면 이 영상이 이어서 나와요.'));
     b.setAttribute('aria-pressed', on);
     return b;
   };
@@ -99,7 +99,7 @@ export function init(pass, now) {
   }
 
   /* 오늘 순서 */
-  const playFile = async (v) => { await act('play', { video: v }); await plan.mark(v.src); };
+  const playFile = async (v) => { await act('play', { video: plan.chain(v) }); await plan.mark(v.src); };
   const plan = timeline({ act, now, toast, videoTime, newsButtons, playFile, startCount: () => act('count', { seconds: len() }), afterButton: (v) => afterB(v) });
 
   /* 채팅 관리 */

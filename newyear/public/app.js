@@ -166,15 +166,30 @@ let lastN = null, partyFor = null;
 const pad = (n) => String(n).padStart(2, '0');
 
 /* 카운트다운이 끝나고 잠시 축하한 뒤, 정해 둔 영상을 모든 화면이 스스로 이어 튼다 */
-const CHEER = 4000;
+const CHEER = 4000, GAP = 500;
+// 영상에 next 가 있으면 끝난 뒤 저절로 이어진다. at 부터 차례로 틀 때 지금 나올 영상을 찾는다
+function follow(v, at, t, tag) {
+  for (; v; v = v.next) {
+    if (t < at + v.dur * 1000) return { ...v, n: tag + v.src, playing: true, pos: 0, at };
+    at += v.dur * 1000 + GAP;
+  }
+}
 const failed = new Set();
 function view(t) {
   const c = state.count, a = state.after;
-  if (!c || t < c.start + c.seconds * 1000) return state.scene === 'show' && state.deck ? showView(state, t, failed) : state;
+  if (!c || t < c.start + c.seconds * 1000) {
+    if (state.scene === 'show' && state.deck) return showView(state, t, failed);
+    const v = state.scene === 'video' && state.video, end = v?.playing && v.next && v.at + Math.round((v.dur - v.pos) * 1000);
+    if (!end || t < end) return state;
+    let last = v.next; while (last.next) last = last.next;
+    const on = follow(v.next, end + GAP, t, v.n + '+');
+    // 마지막 영상이 끝나면 새해 뒤에는 축하 화면, 그 전에는 대기 화면
+    return on ? { ...state, auto: true, video: on } : { ...state, scene: t >= NEW_YEAR ? 'happy' : 'wait', video: null };
+  }
   const end = c.start + c.seconds * 1000, at = end + CHEER;
   // 0시에는 앞서 틀던 영상의 소리도 멈춘다
-  if (!a || t < at || t >= at + a.dur * 1000) return { ...state, scene: 'happy', video: null };
-  return { ...state, scene: 'video', auto: true, video: { ...a, n: 'after' + c.start, playing: true, pos: 0, at } };
+  const on = a && t >= at && follow(a, at, t, 'after' + c.start);
+  return on ? { ...state, scene: 'video', auto: true, video: on } : { ...state, scene: 'happy', video: null };
 }
 const reel = mountReel($('reel')), strip = mountReel($('strip'));
 let shownVideo;
@@ -187,6 +202,7 @@ function draw() {
     drawDeck(s);
     $('app').classList.toggle('film', !!s.showing);
     stagePlayer.set(s.scene === 'video' ? s.video : null);
+    stagePlayer.next(s.video?.next?.src || state.after?.src);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
     host?.state(s);
   }
@@ -197,7 +213,7 @@ function draw() {
     else if (t >= c.start) { phase = 'count'; n = Math.ceil((end - t) / 1000); }
     else if (c.start - t <= 5000) phase = 'ready';
   }
-  const happy = (phase === 'done' && !s.auto) || (state.scene === 'happy' && !phase);
+  const happy = (phase === 'done' && !s.auto) || (s.scene === 'happy' && !phase);
   const key = c?.start;
 
   $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || (s.scene === 'deck' && !s.showing));
@@ -288,7 +304,6 @@ export function apply(s) {
   $('body').placeholder = closed ? '지금은 채팅이 잠시 닫혀 있어요' : '메시지를 입력하세요';
   $('quick').hidden = closed;
   if (closed) document.querySelector('dialog.doodle, dialog.photo')?.close();
-  stagePlayer.next(s.after?.src);
   drawDeck(view(now()));
   host?.state(view(now()));
   draw();
