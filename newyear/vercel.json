@@ -4,7 +4,37 @@
   "buildCommand": null,
   "installCommand": "",
   "outputDirectory": "public",
-  "regions": ["icn1"],
-  "headers": [{ "source": "/media/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }],
-  "rewrites": [{ "source": "/host", "destination": "/index.html" }]
+  "regions": [
+    "icn1"
+  ],
+  "headers": [
+    {
+      "source": "/media/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
+        }
+      ]
+    },
+    {
+      "source": "/voice/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/host",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/voice/:id([0-9a-f-]+).mp3",
+      "destination": "https://assets.vidiq.com/voiceovers/1ec24836-bdeb-4698-8563-b8ff49cf2409/:id.mp3"
+    }
+  ]
 }

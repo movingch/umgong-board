@@ -57,7 +57,17 @@ export function mountReel(root) {
     for (const a of box.getAnimations({ subtree: true })) { a.currentTime = local() * 1000; run ? a.play() : a.pause(); }
     cancelAnimationFrame(raf); count();
   }
-  function scene({ item: it, index, phase }, n, lines) {
+  // 앵커가 읽는 문장을 말하는 때에 맞춰 띄운다
+  function tell({ say, sayT, item }) {
+    const el = box?.querySelector('.rbrief');
+    if (!el) return;
+    const all = say.text.reduce((n, x) => n + x.length, 0);
+    let i = -1, at = 0;
+    say.text.forEach((x, j) => { if (sayT >= at) i = j; at += say.dur * x.length / all; });
+    if (el.now === i) return;
+    el.now = i; el.replaceChildren(...(i < 0 ? [] : [words('rtold', say.text[i], item.hl, 60)]));
+  }
+  function scene({ item: it, index, phase, say }, n, lines) {
     if (phase === 'clip') {
       const c = h('rlower'), head = h('rhead' + (n ? ' still' : ''));
       head.append(h('rno', it.no), words('rtitle', it.title, it.hl, 90));
@@ -69,7 +79,9 @@ export function mountReel(root) {
     if (cover) { c.append(h('rdate', '2026년을 돌아보며'), words('rtitle', it?.title || '2026 대한민국 10대 뉴스', ['10대'], 160)); return c; }
     const big = h('rbig'), x = h('rtext'); big.append(h('rbigi', it.no));
     x.append(h('rdate', it.date || ''), words('rtitle', it.title, it.hl, 110)); if (it.fx) x.append(figure(it.fx));
-    c.append(big, x); return c;
+    c.append(big, x);
+    if (say) { c.classList.add('told'); c.append(h('rbrief')); }
+    return c;
   }
   function clear() { cancelAnimationFrame(raf); box?.remove(); box = null; key = ''; }
   return {
@@ -87,6 +99,7 @@ export function mountReel(root) {
         for (let i = 0; i < (f.total || 0); i++) dots.append(h(f.phase !== 'cover' && i <= f.index ? 'on' : ''));
         box.append(h('rbg'), scene(f, n, lines), dots); root.append(box); align();
       } else if (off) align();
+      if (f.say) tell(f);
     },
   };
 }

@@ -1,8 +1,9 @@
 import { player } from './player.js';
 import { fireworks, tick, chord, unlock, audio } from './fx.js';
-import { music, loadMusic } from './music.js';
+import { sound, loadSound } from './music.js';
 import { showView, elapsed } from './show.js';
 import { mountReel } from './news-reel.js';
+import { pickPhoto, doodle, picture } from './pic.js';
 import { STICKERS, EMOJI, sticker } from './stickers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -52,9 +53,10 @@ function row(m, cls = '') {
   li.className = `m ${m.h ? 'host' : ''} ${cls}`;
   b.textContent = m.h ? `${m.n} · 진행` : m.n;
   const art = /^:([^:\s]+):$/.exec(m.b), pic = art && sticker(art[1]);
-  if (pic) { li.classList.add('pic'); s.append(pic); } else s.textContent = m.b;
+  if (m.p || m.url) { li.classList.add('pic'); s.append(picture(m.url || `/api/pic?id=${m.p}`, m.r, m.b)); }
+  else if (pic) { li.classList.add('pic'); s.append(pic); } else s.textContent = m.b;
   li.append(b, s);
-  if (isHost && !m.h && m.id) host?.actions(li, m);
+  if (isHost && (!m.h || m.p) && m.id) host?.actions(li, m);
   return li;
 }
 function renderChat(d) {
@@ -85,19 +87,24 @@ function status(text, keep) {
   $('status').textContent = text; $('status').hidden = !text;
   if (text && !keep) statusTimer = setTimeout(() => status(''), 4000);
 }
-const ERR = { closed: '지금은 채팅이 잠시 닫혀 있어요.', blocked: '채팅을 보낼 수 없는 상태예요.', fast: '조금 천천히 보내 주세요.', length: '200자까지 보낼 수 있어요.', name: '이름을 다시 확인해 주세요.' };
+const ERR = { closed: '지금은 채팅이 잠시 닫혀 있어요.', blocked: '채팅을 보낼 수 없는 상태예요.', fast: '조금 천천히 보내 주세요.', length: '200자까지 보낼 수 있어요.', name: '이름을 다시 확인해 주세요.', pic: '이 그림은 보낼 수 없어요. 다른 그림으로 해 보세요.', full: '오늘 보낼 수 있는 사진이 모두 찼어요.' };
 
 async function send(text) {
   text = text.trim();
   if (!text) return true;
   if (isHost) return host.say(text);
-  const el = row({ n: nick, b: text }, 'me wait');
+  return deliver({ n: nick, b: text }, () => post('say', { device, nick, body: text }));
+}
+// 보낸 글이나 그림을 먼저 화면에 띄우고, 실패하면 거둔다
+async function deliver(m, go) {
+  const el = row(m, 'me wait');
   list.querySelector('.empty')?.remove();
   list.append(el); toEnd();
   try {
-    const r = await post('say', { device, nick, body: text });
+    const r = await go();
     if (r.error) { status(ERR[r.error] || '보내지 못했어요.'); el.remove(); return false; }
     mine.add(r.id);
+    if (isHost) host.actions(el, { id: r.id, h: true });
     if (rows.has(r.id)) { rows.get(r.id).classList.add('me'); el.remove(); }
     else { el.classList.remove('wait'); rows.set(r.id, el); }
     return true;
@@ -109,6 +116,11 @@ $('say').onsubmit = async (e) => {
   $('body').value = '';
   if (!(await send(text)) && !$('body').value) $('body').value = text;
 };
+const sendPic = (x) => deliver({ n: nick, b: x.doodle ? '낙서' : '사진', url: x.url, r: x.ratio },
+  () => post('pic', { device, nick, ...(isHost && { pass: host.pass }), data: x.url.split(',')[1], ratio: x.ratio, doodle: x.doodle }));
+for (const [t, f] of [['📷 사진', () => pickPhoto(sendPic, status)], ['✏️ 낙서', () => doodle(sendPic)]]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.className = 'tool'; b.onclick = f; $('quick').append(b);
+}
 for (const t of ['새해 복 많이 받으세요!', '아멘 🙏', '감사합니다 💛', '👏👏👏', '사랑합니다 ❤️']) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
   b.onclick = () => { b.disabled = true; setTimeout(() => { b.disabled = false; }, 1200); send(t); };
@@ -164,7 +176,7 @@ function view(t) {
   if (!a || t < at || t >= at + a.dur * 1000) return { ...state, scene: 'happy', video: null };
   return { ...state, scene: 'video', auto: true, video: { ...a, n: 'after' + c.start, playing: true, pos: 0, at } };
 }
-const reel = mountReel($('reel'));
+const reel = mountReel($('reel')), strip = mountReel($('strip'));
 let shownVideo;
 function draw() {
   if (!state) return;
@@ -173,7 +185,7 @@ function draw() {
   if (vkey !== shownVideo) {
     shownVideo = vkey;
     drawDeck(s);
-    $('app').classList.toggle('clip', !!s.clip);
+    $('app').classList.toggle('film', !!s.showing);
     stagePlayer.set(s.scene === 'video' ? s.video : null);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
     host?.state(s);
@@ -188,7 +200,7 @@ function draw() {
   const happy = (phase === 'done' && !s.auto) || (state.scene === 'happy' && !phase);
   const key = c?.start;
 
-  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || s.scene === 'deck' || s.scene === 'reel');
+  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy || (s.scene === 'deck' && !s.showing));
   $('count').hidden = phase !== 'ready' && phase !== 'count';
   $('count-ready').hidden = phase !== 'ready';
   $('happy').hidden = !happy;
@@ -197,13 +209,18 @@ function draw() {
   $('notice-text').textContent = state.notice;
   $('deck').hidden = happy || phase === 'ready' || phase === 'count' || s.scene !== 'deck';
   $('video').hidden = happy || s.scene !== 'video';
-  const film = s.reel && !happy && phase !== 'ready' && phase !== 'count';
-  $('reel').hidden = !film;
-  if (film) reel.update({ ...s.reel, item: s.deck.items[s.card] || { title: s.deck.title }, index: s.card, total: s.deck.items.length, playing: s.show.playing });
-  else reel.clear();
-  // 배경음악: 카드에서는 크게, 클립에서는 방송 음성 밑에 작게
-  const level = s.deck?.music ?? 1, band = s.showing && !happy && phase !== 'ready' && phase !== 'count' && !s.ended;
-  music(band ? { t: elapsed(s.show, t), phase: s.reel?.phase || 'stay', card: s.card, into: s.reel?.t ?? 9, level: s.show.playing ? level : 0 } : null);
+  const film = !happy && phase !== 'ready' && phase !== 'count' && s.showing, scene = film && s.reel;
+  // 사라지는 쪽은 투명해질 때까지 그대로 두어 겹치며 바뀐다
+  const put = (el, r, on) => {
+    el.classList.toggle('on', on);
+    if (on) r.update({ ...s.reel, item: s.deck.items[s.card] || { title: s.deck.title }, index: s.card, total: s.deck.items.length, playing: s.show.playing });
+    else if (getComputedStyle(el).opacity === '0') r.clear();
+  };
+  put($('reel'), reel, !!scene && scene.phase !== 'clip');
+  put($('strip'), strip, !!scene && scene.phase === 'clip' && !s.veil);
+  $('veil').classList.toggle('on', !!film && !!s.veil);
+  stagePlayer.volume(film ? s.volume ?? 1 : 1);
+  sound(film && !s.ended ? { t: elapsed(s.show, t), phase: s.reel?.phase || 'stay', card: s.card, into: s.reel?.t ?? 9, rise: s.veil, voice: s.voice, playing: s.show.playing, level: s.deck.music ?? 1 } : null);
 
   if (n !== lastN) {
     lastN = n;
@@ -264,12 +281,13 @@ function obey(s) {
 export function apply(s) {
   obey(s);
   state = s;
-  if (s.deck?.items.some((it) => it.clip)) loadMusic();
+  if (s.deck?.items.some((it) => it.clip)) loadSound(s.deck);
   const closed = !s.chatOpen && !isHost;
   $('body').disabled = face.disabled = $('send').disabled = closed;
   if (closed) openTray(false);
   $('body').placeholder = closed ? '지금은 채팅이 잠시 닫혀 있어요' : '메시지를 입력하세요';
   $('quick').hidden = closed;
+  if (closed) document.querySelector('dialog.doodle, dialog.photo')?.close();
   stagePlayer.next(s.after?.src);
   drawDeck(view(now()));
   host?.state(view(now()));

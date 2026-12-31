@@ -134,11 +134,12 @@ export function init(pass, now) {
   window.addEventListener('video-error', (e) => toast('영상을 틀 수 없어요. 잠시 뒤 다시 눌러 주세요.'));
 
   return {
+    pass,
     say: async (body) => !!(await act('say', { body })),
     actions(li, m) {
       li.append(h('div', { className: 'act' },
         btn('지우기', () => act('remove', { id: m.id }, '메시지를 지웠어요.')),
-        btn('차단', () => confirm(`${m.n} 님의 채팅을 막고 보낸 글을 모두 지울까요?`) && act('block', { id: m.id }, '차단했어요.'))));
+        ...(m.h ? [] : [btn('차단', () => confirm(`${m.n} 님의 채팅을 막고 보낸 글을 모두 지울까요?`) && act('block', { id: m.id }, '차단했어요.'))])));
     },
     state(next) {
       s = next;

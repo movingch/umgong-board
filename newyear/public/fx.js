@@ -1,5 +1,8 @@
 let ac;
-export function unlock() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} }
+export function unlock() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+  // 아이폰이 무음 모드여도 음악과 앵커 음성이 영상처럼 나오게
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+} catch {} }
 export const audio = () => ac;
 function tone(f, at, len, vol, type = 'sine') {
   if (!ac || ac.state !== 'running') return;

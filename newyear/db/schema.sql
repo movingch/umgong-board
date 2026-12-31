@@ -5,13 +5,19 @@ revoke all on schema ny from public;
 
 create table ny.config (id int primary key default 1 check (id = 1), pass_hash text not null);
 create table ny.room (id int primary key default 1 check (id = 1), state jsonb not null, updated_at timestamptz not null default now());
+-- 채팅에서 보낸 사진과 낙서. 휴대폰에서 줄여서 보낸다.
+create table ny.pics (id uuid primary key default gen_random_uuid(), mime text not null, data bytea not null, created_at timestamptz not null default now());
+alter table ny.pics enable row level security;
+
 create table ny.messages (
   id bigint generated always as identity primary key,
   device text not null, nick text not null, body text not null,
   host boolean not null default false,
+  pic uuid references ny.pics, ratio real,
   removed_at timestamptz, created_at timestamptz not null default now());
 create index messages_live on ny.messages (id desc) where removed_at is null;
 create index messages_removed on ny.messages (removed_at desc) where removed_at is not null;
+create index messages_pic on ny.messages (pic) where pic is not null;
 create index messages_device on ny.messages (device, id desc);
 create table ny.people (device text primary key, nick text not null, seen timestamptz not null default now(), blocked boolean not null default false);
 create index people_seen on ny.people (seen);
@@ -29,7 +35,8 @@ create or replace function public.ny_feed() returns jsonb language sql volatile 
   select jsonb_build_object(
     'state', (select state from ny.room where id = 1),
     'online', (select count(*) from ny.people where seen > now() - interval '75 seconds'),
-    'msgs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'n', m.nick, 'b', m.body, 'h', m.host, 't', ny.ms(m.created_at)) order by m.id)
+    'msgs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'n', m.nick, 'b', m.body, 'h', m.host, 't', ny.ms(m.created_at))
+               || case when m.pic is null then '{}' else jsonb_build_object('p', m.pic, 'r', m.ratio) end order by m.id)
              from (select * from ny.messages where removed_at is null order by id desc limit 80) m), '[]'),
     'gone', coalesce((select jsonb_agg(g.id) from (select id from ny.messages where removed_at is not null order by removed_at desc limit 80) g), '[]'),
     'cleared', coalesce((select (state->>'cleared')::bigint from ny.room where id = 1), 0))
@@ -179,3 +186,33 @@ begin
 end $$;
 revoke all on function public.ny_sync(text, jsonb) from public;
 grant execute on function public.ny_sync(text, jsonb) to anon;
+
+-- 사진과 낙서: 채팅 한 줄(body 는 '사진' 또는 '낙서')에 그림을 붙인다. p_pass 가 있으면 진행자로 올린다.
+create or replace function public.ny_pic_add(p_device text, p_nick text, p_data text, p_ratio real, p_doodle boolean, p_pass text default null) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_id bigint; v_pic uuid; v_nick text := btrim(p_nick); d bytea; m text; v_host boolean := p_pass is not null;
+begin
+  if v_host then
+    if public.ny_host(p_pass, 'auth') ? 'error' then return '{"error":"pass"}'; end if;
+  else
+    if length(p_device) not between 16 and 64 or length(v_nick) not between 1 and 12 then return '{"error":"name"}'; end if;
+    if not (select (state->>'chatOpen')::boolean from ny.room where id = 1) then return '{"error":"closed"}'; end if;
+    if exists (select 1 from ny.people where device = p_device and blocked) then return '{"error":"blocked"}'; end if;
+    if (select count(*) from ny.messages where device = p_device and pic is not null and created_at > now() - interval '15 seconds') >= 3 then return '{"error":"fast"}'; end if;
+  end if;
+  if length(p_data) not between 100 and 560000 or p_ratio is null or not p_ratio between .2 and 5 then return '{"error":"pic"}'; end if;
+  if (select count(*) from ny.pics) >= 1500 then return '{"error":"full"}'; end if;
+  begin d := decode(p_data, 'base64'); exception when others then return '{"error":"pic"}'; end;
+  m := case when substr(d, 1, 3) = '\xffd8ff'::bytea then 'image/jpeg' when substr(d, 1, 8) = '\x89504e470d0a1a0a'::bytea then 'image/png' end;
+  if m is null then return '{"error":"pic"}'; end if;
+  insert into ny.pics (mime, data) values (m, d) returning id into v_pic;
+  insert into ny.messages (device, nick, body, host, pic, ratio)
+    values (case when v_host then 'host' else p_device end, case when v_host then '진행자' else v_nick end, case when p_doodle then '낙서' else '사진' end, v_host, v_pic, p_ratio) returning id into v_id;
+  return jsonb_build_object('id', v_id, 'p', v_pic);
+end $$;
+-- 지운 글의 그림은 주소를 알아도 볼 수 없다.
+create or replace function public.ny_pic(p_id uuid) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('m', p.mime, 'd', encode(p.data, 'base64')) from ny.pics p
+  where p.id = p_id and exists (select 1 from ny.messages where pic = p_id and removed_at is null)
+$$;
+revoke all on function public.ny_pic_add(text, text, text, real, boolean, text), public.ny_pic(uuid) from public;
+grant execute on function public.ny_pic_add(text, text, text, real, boolean, text), public.ny_pic(uuid) to anon;

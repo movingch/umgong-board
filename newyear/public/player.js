@@ -23,7 +23,7 @@ function silence() {
 
 export function player(box, soundBtn, now, onFail) {
   // yt는 한 번 만들면 계속 쓴다. 새로 만들면 휴대폰에서 켜 둔 소리가 다시 꺼지기 때문이다.
-  let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false, lead = 0, tight = 0, moved = false;
+  let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false, lead = 0, tight = 0, moved = false, vol = 100;
   const src = () => alt < 0 ? v.src : v.alts[alt].id;
   const shift = () => alt < 0 || !v.alts ? 0 : v.alts[alt].start - v.start;
   const target = () => Math.max(0, v.pos + shift() + (v.playing ? Math.max(0, now() - v.at) / 1000 : 0));
@@ -116,6 +116,11 @@ export function player(box, soundBtn, now, onFail) {
     warm: () => { loadApi().catch(() => {}); const quiet = silence(); for (const f of files) if (!f.dataset.src) { f.src = quiet; f.play().catch(() => {}); } },
     next: (s) => { if (s && media !== files[1]) load(files[1], s); },
     time: () => ({ t: get.time(), d: get.dur() }),
+    volume(x) {
+      x = Math.round(x * 20) * 5;
+      if (x === vol || !el()) return;
+      vol = x; media ? (media.volume = x / 100) : yt.setVolume?.(x);
+    },
     resync() { sought = 0; tight = 3; moved = false; sync(); },
     sound() { if (v && !soundBtn.hidden) soundBtn.click(); },
     set(to) {
