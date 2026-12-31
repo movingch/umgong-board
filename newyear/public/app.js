@@ -370,10 +370,12 @@ export const videoTime = () => stagePlayer.time();
 /* 받아오기 */
 let localUntil = 0;
 export const holdFeed = () => { localUntil = Date.now() + 2500; };
+let cut = null, hurry = false;
 async function poll() {
+  const c = cut = new AbortController(), late = setTimeout(() => c.abort(), 8000);
   try {
     const started = Date.now();
-    const r = await fetch('/api/feed', { signal: AbortSignal.timeout(8000) });
+    const r = await fetch('/api/feed', { signal: c.signal });
     if (!r.ok) throw 0;
     const d = await r.json();
     renderChat(d);
@@ -385,7 +387,9 @@ async function poll() {
     if (fresh > 2) status('');
     fresh = 0;
   } catch { if (++fresh === 3) status('연결이 끊겨 다시 잇는 중이에요.', true); }
-  setTimeout(poll, (fresh ? 2500 : 850) + Math.random() * 200);
+  clearTimeout(late);
+  setTimeout(poll, hurry ? 50 : (fresh ? 2500 : 850) + Math.random() * 200);
+  hurry = false;
 }
 const ping = () => post('ping', { device, nick: nick || '진행자', face: look.value }).catch(() => {});
 
@@ -425,14 +429,25 @@ $('enter-form').onsubmit = async (e) => {
   finally { btn.disabled = false; }
   await Promise.race([clock, new Promise((r) => setTimeout(r, 1500))]);
   dlg.close(); $('app').inert = false;
-  ping(); setInterval(ping, 30000);
+  ping(); setInterval(ping, 10000);
   setInterval(syncClock, 5 * 60000);
   setInterval(() => { watchClock(); draw(); }, 100); awake();
   poll();
 };
 // 보고 있는 동안 휴대폰 화면이 꺼지지 않게
 const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open) { awake(); syncClock().then(() => stagePlayer.resync()); } });
+// 화면을 벗어나면 서버에 알려 곧 빠지게 하고, 돌아오거나 인터넷이 바뀌면 바로 다시 들어온다.
+// 벗어난 뒤에도 소리를 들으며 켜 둔 화면은 ping 이 이어지므로 그대로 남는다.
+const leave = (gone) => { if (!dlg.open) navigator.sendBeacon?.('/api/leave', new Blob([JSON.stringify({ device, gone })], { type: 'application/json' })); };
+const back = () => { if (dlg.open) return; ping(); hurry = true; cut?.abort(); };
+document.addEventListener('visibilitychange', () => {
+  if (dlg.open) return;
+  if (document.hidden) return leave(false);
+  awake(); back(); syncClock().then(() => stagePlayer.resync());
+});
+addEventListener('pagehide', () => leave(true));
+addEventListener('pageshow', (e) => { if (e.persisted) back(); });
+addEventListener('online', back);
 
 // 강제로 새로고침된 화면은 이름을 다시 묻지 않고 들어간다. 소리는 브라우저 규칙 때문에 한 번 눌러야 나온다.
 addEventListener('pointerup', () => {

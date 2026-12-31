@@ -71,6 +71,11 @@ begin
     came = case when ny.people.seen < now() - interval '75 seconds' then now() else ny.people.came end;
 end $$;
 
+-- 화면을 벗어난 사람. 창을 닫으면 5초, 다른 앱으로 가면 20초 뒤에 빠진다. 그 사이 ping 이 오면 그대로 남는다.
+create or replace function public.ny_leave(p_device text, p_gone boolean) returns void language sql security definer set search_path = '' as $$
+  update ny.people set seen = least(seen, now() - case when p_gone then interval '70 seconds' else interval '55 seconds' end) where device = p_device;
+$$;
+
 create or replace function public.ny_say(p_device text, p_nick text, p_body text) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_id bigint; v_nick text := btrim(p_nick); v_body text := btrim(p_body);
 begin
@@ -148,6 +153,8 @@ end $$;
 
 revoke all on function public.ny_feed(), public.ny_ping(text,text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) from public;
 grant execute on function public.ny_feed(), public.ny_ping(text,text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) to anon;
+revoke all on function public.ny_leave(text, boolean) from public;
+grant execute on function public.ny_leave(text, boolean) to anon;
 
 -- 10대 뉴스처럼 한 장씩 넘기는 화면. card는 0부터, -1이면 표지.
 create or replace function public.ny_deck(p_pass text, p jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
