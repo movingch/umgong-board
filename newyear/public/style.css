@@ -286,6 +286,7 @@ body { overscroll-behavior: none; }
 .talk.art .sticker { width: 100%; }
 
 .crowded #left { position: relative; background: var(--night); }
+.line { display: none; }
 .crowded .line { display: flex; gap: 5px; padding: 5px 8px; overflow-x: auto; scrollbar-width: none; }
 .crowded .line:empty { display: none; }
 .line .tile { flex: none; width: 50px; height: 56px; }

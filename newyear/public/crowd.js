@@ -41,7 +41,7 @@ export function crowd({ el, stage, room, app, off, me, look, change }) {
   if (off) return { show() {}, beat() {}, party() {}, fit() {} };
   const top = make('div', 'line'), low = make('div', 'line'), more = make('button', 'tile more');
   more.type = 'button'; more.onclick = () => openAll();
-  room.prepend(top); el.append(low); el.hidden = false; app.classList.add('crowded');
+  room.prepend(top); el.append(low); el.hidden = false;
 
   function tile(p) {
     const b = make('button', 'tile'), name = make('b', '');
@@ -80,6 +80,8 @@ export function crowd({ el, stage, room, app, off, me, look, change }) {
   /* 자리 배치 */
   let size = '';
   function fit(force) {
+    app.classList.toggle('crowded', !!people.length);
+    if (!people.length) return;
     const wide = WIDE.matches, W = room.clientWidth, H = room.clientHeight;
     const extra = app.classList.contains('film') ? parseFloat(getComputedStyle(app).getPropertyValue('--strip')) || 0 : 0;
     const key = [wide, W, H, extra].join();
