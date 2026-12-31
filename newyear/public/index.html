@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>움직이는교회 송년 카운트다운</title>
+<meta name="description" content="2026년의 마지막 밤, 온라인에서 함께 새해를 맞이해요.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b1030">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="움직이는교회 송년 카운트다운">
+<meta property="og:description" content="2026년의 마지막 밤, 온라인에서 함께 새해를 맞이해요.">
+<meta property="og:image" content="https://umgong-2027.vercel.app/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app" inert>
+  <main id="left">
+    <section id="stage" aria-label="함께 보는 화면">
+      <div class="sky" aria-hidden="true"><div class="stars"></div><div class="glow"></div><div class="sun"></div><div class="land"></div></div>
+      <div id="wait" class="scene">
+        <p class="kicker">움직이는교회 송년의 밤</p>
+        <p id="left-time" class="big num">00:00:00</p>
+        <p id="left-label" class="sub">2027년까지 남은 시간</p>
+      </div>
+      <div id="notice" class="scene" hidden><p id="notice-text"></p></div>
+      <div id="video" class="scene" hidden></div>
+      <button id="sound" type="button" hidden>소리 켜기</button>
+      <div id="count" class="scene" hidden><p id="count-ready">잠시 후 함께 세어요</p><p id="count-num" class="num" aria-live="assertive"></p></div>
+      <div id="happy" class="scene" hidden>
+        <p class="big num">2027</p>
+        <p class="wish">새해 복 많이 받으세요</p>
+      </div>
+      <canvas id="fx" aria-hidden="true"></canvas>
+    </section>
+    <div id="panel" hidden></div>
+  </main>
+  <section id="chat" aria-label="채팅">
+    <header><h1>함께 나누는 이야기</h1><span id="online"></span></header>
+    <ol id="msgs"></ol>
+    <button id="jump" type="button" hidden>새 이야기 보기</button>
+    <p id="status" role="status" hidden></p>
+    <div id="quick"></div>
+    <form id="say">
+      <button id="face" type="button" aria-label="이모티콘" aria-expanded="false" aria-controls="tray">😊</button>
+      <input id="body" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="메시지" placeholder="메시지를 입력하세요">
+      <button id="send" type="submit">보내기</button>
+    </form>
+    <div id="tray" hidden></div>
+  </section>
+</div>
+<dialog id="enter">
+  <form id="enter-form">
+    <p class="kicker">2026년 12월 31일</p>
+    <h2>한 해의 마지막 밤,<br>함께 새해를 맞아요</h2>
+    <label id="enter-label" for="nick">채팅에 보일 이름</label>
+    <input id="nick" maxlength="12" autocomplete="name" required>
+    <p id="enter-error" role="alert"></p>
+    <button type="submit">입장하기</button>
+    <p class="hint">입장하면 영상 소리가 나올 수 있어요.</p>
+  </form>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

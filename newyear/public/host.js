@@ -1,0 +1,139 @@
+import { post, apply, holdFeed, videoTime } from './app.js';
+
+const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const btn = (text, onclick, className = '') => h('button', { type: 'button', textContent: text, onclick, className });
+const row = (...k) => h('div', { className: 'row' }, ...k);
+const NEW_YEAR = Date.parse('2027-01-01T00:00:00+09:00');
+
+let toastTimer;
+function toast(text) {
+  document.getElementById('toast')?.remove(); clearTimeout(toastTimer);
+  document.body.append(h('div', { id: 'toast', role: 'status', textContent: text }));
+  toastTimer = setTimeout(() => document.getElementById('toast')?.remove(), 3500);
+}
+function parse(url) {
+  url = url.trim();
+  const m = url.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:.*[?&]v=|shorts\/|live\/|embed\/))([\w-]{11})/);
+  if (m) return { kind: 'yt', src: m[1] };
+  if (/^https:\/\/\S+\.(mp4|webm|m4v|mov)(\?\S*)?$/i.test(url)) return { kind: 'file', src: url };
+  return null;
+}
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+export function init(pass, now) {
+  let s = null, dragging = false;
+  async function act(action, data, done) {
+    try {
+      const r = await post('host', { pass, action, data });
+      if (r.error) { toast('처리하지 못했어요. 새로고침한 뒤 다시 해 보세요.'); return null; }
+      if (r.state) { holdFeed(); apply(r.state); }
+      if (done) toast(done);
+      return r;
+    } catch { toast('연결이 끊겨 보내지 못했어요. 다시 눌러 주세요.'); return null; }
+  }
+
+  /* 카운트다운 */
+  const secs = h('input', { type: 'number', min: 3, max: 600, value: 10, inputMode: 'numeric' });
+  secs.setAttribute('aria-label', '카운트다운 길이(초)');
+  secs.style.cssText = 'flex:0 0 84px';
+  const len = () => Math.max(3, Math.min(600, Math.round(+secs.value) || 10));
+  const start = btn('카운트다운 시작', () => act('count', { seconds: len() }), 'hot');
+  const arm = btn('0시에 맞춰 예약', () => {
+    if (now() > NEW_YEAR - len() * 1000) return toast('이미 0시가 지났거나 너무 가까워요.');
+    act('count', { seconds: len(), until: NEW_YEAR }, `23시 59분 ${mmss(60 - Math.min(60, len())).slice(2)}초에 자동으로 시작해요.`);
+  });
+  const stop = btn('취소', () => act('uncount', {}, '카운트다운을 취소했어요.'));
+  const cinfo = h('p', { className: 'hint' });
+
+  /* 화면 */
+  const waitB = btn('대기 화면', () => act('scene', { scene: 'wait' }));
+  const happyB = btn('새해 축하 화면', () => act('scene', { scene: 'happy' }));
+  const text = h('textarea', { rows: 3, maxLength: 300, placeholder: '말씀, 기도제목, 순서 안내' });
+  text.setAttribute('aria-label', '화면에 띄울 글');
+  const textB = btn('글 띄우기', () => text.value.trim() ? act('scene', { scene: 'notice', notice: text.value.trim() }) : toast('띄울 글을 적어 주세요.'));
+
+  /* 영상 */
+  const url = h('input', { placeholder: '유튜브 주소 붙여넣기' }); url.setAttribute('aria-label', '영상 주소');
+  const live = h('input', { type: 'checkbox', id: 'live' });
+  const add = btn('목록에 추가', async () => {
+    const v = parse(url.value);
+    if (!v) return toast('유튜브 주소나 mp4 주소를 넣어 주세요.');
+    add.disabled = true;
+    let title = v.src.split('/').pop();
+    if (v.kind === 'yt') {
+      const r = await act('lookup', { id: v.src });
+      if (r?.title) title = r.title;
+      if (r && [401, 403].includes(r.status)) toast('이 영상은 유튜브가 외부 재생을 막아 둔 영상일 수 있어요. 미리 틀어 확인하세요.');
+      if (r && [400, 404].includes(r.status)) toast('찾을 수 없는 영상이에요. 비공개라면 ‘일부 공개’로 바꿔 주세요.');
+    }
+    if (await act('list', { list: [...s.list, { ...v, title: title.slice(0, 100), live: live.checked }] })) { url.value = ''; live.checked = false; }
+    add.disabled = false;
+  }, 'go');
+  const items = h('ul');
+  const pp = btn('일시정지', () => send(!s.video.playing, videoTime().t));
+  const send = (playing, pos) => act('transport', { playing, pos });
+  const jump = (d) => send(s.video.playing, Math.max(0, videoTime().t + d));
+  const bar = h('input', { type: 'range', min: 0, step: 1 }); bar.setAttribute('aria-label', '재생 위치');
+  const clock = h('span', { className: 'hint num' });
+  bar.oninput = () => { dragging = true; clock.textContent = mmss(+bar.value); };
+  bar.onchange = () => { dragging = false; send(s.video.playing, +bar.value); };
+  const seekRow = row(bar, clock);
+  const back = btn('10초 뒤로', () => jump(-10)), fwd = btn('10초 앞으로', () => jump(10));
+  const controls = h('div', {}, row(pp, back, fwd, btn('영상 내리기', () => act('scene', { scene: 'wait' }))), seekRow);
+  controls.style.marginTop = '12px';
+
+  /* 채팅 관리 */
+  const lock = btn('', () => act('chat', { open: !s.chatOpen }));
+  const people = h('ul');
+  const who = btn('접속자 보기', async () => {
+    const r = await act('people', {}); if (!r) return;
+    people.replaceChildren(...r.people.map((p) => {
+      const li = h('li', {}, h('span', { textContent: p.n + (p.x ? ' (채팅 차단됨)' : '') }));
+      if (p.x) li.append(btn('차단 풀기', async () => { await act('unblock', { k: p.k }, '차단을 풀었어요.'); who.click(); }));
+      return li;
+    }));
+  });
+  const wipe = btn('채팅 모두 지우기', () => confirm('지금까지의 채팅을 모두 지울까요? 되돌릴 수 없어요.') && act('clear', {}, '채팅을 모두 지웠어요.'));
+
+  const sec = (title, ...k) => h('section', {}, h('h2', { textContent: title }), ...k);
+  const panel = document.getElementById('panel');
+  panel.append(
+    sec('카운트다운', row(secs, h('span', { textContent: '초' }), start, arm, stop), cinfo),
+    sec('영상', row(url, add), h('label', { className: 'row hint' }, live, '유튜브 실시간 방송이에요'), controls, items),
+    sec('화면', text, row(textB, waitB, happyB)),
+    sec('채팅 관리', row(lock, who, wipe), people),
+  );
+  panel.hidden = false;
+  window.addEventListener('video-error', (e) => toast([101, 150, 153].includes(e.detail) ? '유튜브가 외부 재생을 막은 영상이에요. 다른 영상을 골라 주세요.' : '영상을 틀 수 없어요. 주소를 확인해 주세요.'));
+
+  return {
+    say: async (body) => !!(await act('say', { body })),
+    actions(li, m) {
+      li.append(h('div', { className: 'act' },
+        btn('지우기', () => act('remove', { id: m.id }, '메시지를 지웠어요.')),
+        btn('차단', () => confirm(`${m.n} 님의 채팅을 막고 보낸 글을 모두 지울까요?`) && act('block', { id: m.id }, '차단했어요.'))));
+    },
+    state(next) {
+      s = next;
+      lock.textContent = s.chatOpen ? '채팅 잠그기' : '채팅 열기';
+      waitB.setAttribute('aria-pressed', s.scene === 'wait'); happyB.setAttribute('aria-pressed', s.scene === 'happy'); textB.setAttribute('aria-pressed', s.scene === 'notice');
+      controls.hidden = !s.video;
+      if (s.video) { pp.textContent = s.video.playing ? '일시정지' : '이어서 재생'; seekRow.hidden = back.hidden = fwd.hidden = !!s.video.live; }
+      items.replaceChildren(...s.list.map((v, i) => h('li', { className: s.video?.src === v.src ? 'on' : '' },
+        h('span', { textContent: v.title + (v.live ? ' (실시간)' : '') }),
+        btn('모두에게 틀기', () => act('play', { video: v }), 'go'),
+        btn('빼기', () => act('list', { list: s.list.filter((_, j) => j !== i) })))));
+    },
+    draw(t) {
+      if (!s) return;
+      const c = s.count, end = c && c.start + c.seconds * 1000, busy = c && t < end;
+      stop.hidden = !busy; start.disabled = arm.disabled = !!busy;
+      cinfo.textContent = !busy ? '시작을 누르면 5초 뒤 모든 화면에서 똑같이 세기 시작해요.'
+        : t < c.start ? `${new Date(c.start).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false })}에 ${c.seconds}초 카운트다운이 시작돼요.` : '카운트다운 중이에요.';
+      if (s.video && !dragging) {
+        const { t: p, d } = videoTime();
+        bar.max = Math.ceil(d) || 1; bar.value = p; clock.textContent = `${mmss(p)} / ${mmss(d)}`;
+      }
+    },
+  };
+}

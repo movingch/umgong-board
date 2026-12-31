@@ -1,0 +1,272 @@
+import { player } from './player.js';
+import { fireworks, tick, chord, unlock } from './fx.js';
+import { STICKERS, EMOJI, sticker } from './stickers.js';
+
+const $ = (id) => document.getElementById(id);
+export const isHost = location.pathname.replace(/\/$/, '') === '/host';
+const NEW_YEAR = Date.parse('2027-01-01T00:00:00+09:00');
+const EVENING = NEW_YEAR - 6 * 3600e3;
+
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let device = store.get('ny-device');
+if (!device) store.set('ny-device', device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''));
+
+let nick = '', state = null, offset = 0, fresh = 0;
+const now = () => Date.now() + offset;
+
+export async function post(path, body) {
+  const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('server');
+  return r.json();
+}
+
+/* 서버 시계 맞추기: 왕복이 가장 짧았던 표본을 쓴다 */
+async function syncClock() {
+  let best = Infinity;
+  for (let i = 0; i < 5; i++) {
+    try {
+      const a = performance.now();
+      const { now: t } = await (await fetch('/api/time', { cache: 'no-store' })).json();
+      const rtt = performance.now() - a;
+      if (rtt < best) { best = rtt; offset = t + rtt / 2 - Date.now(); }
+    } catch {}
+  }
+}
+
+/* 채팅 */
+const list = $('msgs'), rows = new Map(), mine = new Set();
+let cleared = 0;
+const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+const toEnd = () => { pinned = true; list.scrollTop = list.scrollHeight; $('jump').hidden = true; };
+let pinned = true;
+new ResizeObserver(() => { if (pinned) toEnd(); }).observe(list);
+list.addEventListener('scroll', () => { pinned = atEnd(); if (pinned) $('jump').hidden = true; }, { passive: true });
+$('jump').onclick = toEnd;
+
+function row(m, cls = '') {
+  const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+  li.className = `m ${m.h ? 'host' : ''} ${cls}`;
+  b.textContent = m.h ? `${m.n} · 진행` : m.n;
+  const art = /^:([^:\s]+):$/.exec(m.b), pic = art && sticker(art[1]);
+  if (pic) { li.classList.add('pic'); s.append(pic); } else s.textContent = m.b;
+  li.append(b, s);
+  if (isHost && !m.h && m.id) host?.actions(li, m);
+  return li;
+}
+function renderChat(d) {
+  const stick = pinned;
+  if (d.cleared > cleared) { cleared = d.cleared; for (const [id, el] of rows) if (id <= cleared) { el.remove(); rows.delete(id); } }
+  for (const id of d.gone) { rows.get(id)?.remove(); rows.delete(id); }
+  let added = false;
+  for (const m of d.msgs) {
+    if (rows.has(m.id)) continue;
+    const el = row(m, mine.has(m.id) ? 'me' : '');
+    // 늦게 도착한 앞 번호도 제자리에 끼운다
+    let before = null;
+    for (const [id, e] of [...rows].slice(-90)) if (id > m.id && (!before || id < before.id)) before = { id, e };
+    before ? before.e.before(el) : list.insertBefore(el, list.querySelector('.wait'));
+    rows.set(m.id, el); added = true;
+  }
+  while (rows.size > 400) { const [id, el] = rows.entries().next().value; el.remove(); rows.delete(id); }
+  let empty = list.querySelector('.empty');
+  if (!list.querySelector('.m')) {
+    if (!empty) { empty = document.createElement('li'); empty.className = 'empty'; empty.textContent = '첫 인사를 남겨 보세요.'; list.append(empty); }
+  } else empty?.remove();
+  if (added) stick ? toEnd() : ($('jump').hidden = false);
+}
+
+let statusTimer;
+function status(text, keep) {
+  clearTimeout(statusTimer);
+  $('status').textContent = text; $('status').hidden = !text;
+  if (text && !keep) statusTimer = setTimeout(() => status(''), 4000);
+}
+const ERR = { closed: '지금은 채팅이 잠시 닫혀 있어요.', blocked: '채팅을 보낼 수 없는 상태예요.', fast: '조금 천천히 보내 주세요.', length: '200자까지 보낼 수 있어요.', name: '이름을 다시 확인해 주세요.' };
+
+async function send(text) {
+  text = text.trim();
+  if (!text) return true;
+  if (isHost) return host.say(text);
+  const el = row({ n: nick, b: text }, 'me wait');
+  list.querySelector('.empty')?.remove();
+  list.append(el); toEnd();
+  try {
+    const r = await post('say', { device, nick, body: text });
+    if (r.error) { status(ERR[r.error] || '보내지 못했어요.'); el.remove(); return false; }
+    mine.add(r.id);
+    if (rows.has(r.id)) { rows.get(r.id).classList.add('me'); el.remove(); }
+    else { el.classList.remove('wait'); rows.set(r.id, el); }
+    return true;
+  } catch { status('인터넷 연결을 확인하고 다시 보내 주세요.'); el.remove(); return false; }
+}
+$('say').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('body').value;
+  $('body').value = '';
+  if (!(await send(text)) && !$('body').value) $('body').value = text;
+};
+for (const t of ['새해 복 많이 받으세요!', '아멘 🙏', '감사합니다 💛', '👏👏👏', '사랑합니다 ❤️']) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+  b.onclick = () => { b.disabled = true; setTimeout(() => { b.disabled = false; }, 1200); send(t); };
+  $('quick').append(b);
+}
+
+/* 이모티콘 */
+const tray = $('tray'), face = $('face');
+function openTray(on) {
+  if (on && !tray.childElementCount) buildTray();
+  tray.hidden = !on; face.setAttribute('aria-expanded', on);
+  if (on) { $('body').blur(); toEnd(); }
+}
+function buildTray() {
+  const tabs = document.createElement('div'), pics = document.createElement('div'), emo = document.createElement('div');
+  tabs.className = 'tabs'; pics.className = 'pics'; emo.className = 'emo';
+  const show = (i) => { pics.hidden = i !== 0; emo.hidden = i !== 1; [...tabs.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j)); };
+  ['이모티콘', '이모지'].forEach((t, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => show(i); tabs.append(b); });
+  for (const code of Object.keys(STICKERS)) {
+    const b = document.createElement('button'); b.type = 'button'; b.append(sticker(code));
+    b.onclick = () => { openTray(false); send(`:${code}:`); };
+    pics.append(b);
+  }
+  for (const [name, set] of EMOJI) {
+    const h = document.createElement('h2'), g = document.createElement('div'); h.textContent = name;
+    for (const e of set.split(' ')) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = e;
+      b.onclick = () => { const i = $('body'); if (i.value.length + e.length <= 200) i.value += e; };
+      g.append(b);
+    }
+    emo.append(h, g);
+  }
+  tray.append(tabs, pics, emo); show(0);
+}
+face.onclick = () => openTray(tray.hidden);
+$('body').addEventListener('focus', () => openTray(false));
+
+/* 무대 */
+const stagePlayer = player($('video'), $('sound'), now);
+let lastN = null, partyFor = null;
+const pad = (n) => String(n).padStart(2, '0');
+
+function draw() {
+  if (!state) return;
+  const t = now(), c = state.count;
+  let phase = null, n = null;
+  if (c) {
+    const end = c.start + c.seconds * 1000;
+    if (t >= end) phase = 'done';
+    else if (t >= c.start) { phase = 'count'; n = Math.ceil((end - t) / 1000); }
+    else if (c.start - t <= 5000) phase = 'ready';
+  }
+  const happy = phase === 'done' || (state.scene === 'happy' && !phase);
+  const key = c?.start;
+
+  $('app').classList.toggle('tall', phase === 'ready' || phase === 'count' || happy);
+  $('count').hidden = phase !== 'ready' && phase !== 'count';
+  $('count-ready').hidden = phase !== 'ready';
+  $('happy').hidden = !happy;
+  $('wait').hidden = happy || !!phase || state.scene !== 'wait';
+  $('notice').hidden = happy || phase === 'ready' || phase === 'count' || state.scene !== 'notice';
+  $('notice-text').textContent = state.notice;
+  $('video').hidden = happy || state.scene !== 'video';
+
+  if (n !== lastN) {
+    lastN = n;
+    const el = $('count-num');
+    el.textContent = n ?? '';
+    el.classList.toggle('long', n > 9);
+    el.classList.remove('beat'); void el.offsetWidth; el.classList.add('beat');
+    if (n && n <= 10) tick(n);
+  }
+  if (happy) {
+    const id = key ?? 'scene';
+    if (partyFor !== id) {
+      // 방금 0이 된 순간에만 크게 울린다. 늦게 들어온 사람에게는 불꽃만.
+      if (phase === 'done' && t - (c.start + c.seconds * 1000) < 3000) chord();
+      partyFor = id; fireworks.start($('fx'));
+    }
+  } else if (partyFor !== null) { partyFor = null; fireworks.stop(); }
+
+  let dawn = Math.max(0, Math.min(.35, .35 * (t - EVENING) / (NEW_YEAR - EVENING)));
+  if (phase === 'count') dawn = .35 + .35 * (1 - n / c.seconds);
+  if (happy || t >= NEW_YEAR) dawn = 1;
+  $('stage').style.setProperty('--dawn', dawn.toFixed(3));
+
+  const left = Math.max(0, NEW_YEAR - t), s = Math.ceil(left / 1000);
+  $('left-time').textContent = left ? `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : '2027';
+  $('left-label').textContent = left ? '2027년까지 남은 시간' : '새해 복 많이 받으세요';
+  host?.draw(t);
+}
+export function apply(s) {
+  state = s;
+  const closed = !s.chatOpen && !isHost;
+  $('body').disabled = face.disabled = $('send').disabled = closed;
+  if (closed) openTray(false);
+  $('body').placeholder = closed ? '지금은 채팅이 잠시 닫혀 있어요' : '메시지를 입력하세요';
+  $('quick').hidden = closed;
+  stagePlayer.set(s.scene === 'video' ? s.video : null);
+  host?.state(s);
+  draw();
+}
+export const videoTime = () => stagePlayer.time();
+
+/* 받아오기 */
+let localUntil = 0;
+export const holdFeed = () => { localUntil = Date.now() + 2500; };
+async function poll() {
+  try {
+    const started = Date.now();
+    const r = await fetch('/api/feed', { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw 0;
+    const d = await r.json();
+    renderChat(d);
+    $('online').textContent = `${Math.max(d.online, 1)}명 함께하는 중`;
+    // 운영자가 방금 누른 결과를, 그보다 오래된 응답이 덮지 않게 한다
+    if (started > localUntil && JSON.stringify(d.state) !== JSON.stringify(state)) apply(d.state);
+    if (fresh > 2) status('');
+    fresh = 0;
+  } catch { if (++fresh === 3) status('연결이 끊겨 다시 잇는 중이에요.', true); }
+  setTimeout(poll, (fresh ? 2500 : 1300) + Math.random() * 400);
+}
+const ping = () => post('ping', { device, nick: nick || '진행자' }).catch(() => {});
+
+/* 입장 */
+let host = null;
+const dlg = $('enter');
+dlg.addEventListener('cancel', (e) => e.preventDefault());
+if (isHost) {
+  document.documentElement.classList.add('host-mode');
+  dlg.querySelector('h2').textContent = '운영자 화면';
+  $('enter-label').textContent = '운영자 비밀번호';
+  Object.assign($('nick'), { type: 'password', maxLength: 40, autocomplete: 'current-password', value: store.get('ny-pass') || '' });
+  dlg.querySelector('.hint').textContent = '교인에게는 이 주소를 알려 주지 마세요.';
+} else $('nick').value = store.get('ny-nick') || '';
+dlg.showModal();
+const clock = syncClock();
+
+$('enter-form').onsubmit = async (e) => {
+  e.preventDefault();
+  unlock(); stagePlayer.warm();
+  const v = $('nick').value.trim(), btn = dlg.querySelector('button');
+  if (!v) return void ($('enter-error').textContent = '이름을 적어 주세요.');
+  btn.disabled = true;
+  try {
+    if (isHost) {
+      const r = await post('host', { pass: v, action: 'auth' });
+      if (r.error) return void ($('enter-error').textContent = '비밀번호가 맞지 않아요.');
+      store.set('ny-pass', v);
+      host = (await import('./host.js')).init(v, now);
+    } else { nick = v; store.set('ny-nick', v); }
+  } catch { return void ($('enter-error').textContent = '연결이 불안정해요. 다시 눌러 주세요.'); }
+  finally { btn.disabled = false; }
+  await Promise.race([clock, new Promise((r) => setTimeout(r, 1500))]);
+  dlg.close(); $('app').inert = false;
+  ping(); setInterval(ping, 30000);
+  setInterval(syncClock, 5 * 60000);
+  setInterval(draw, 100);
+  poll();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open) syncClock(); });
+
+// 휴대폰 자판이 올라와도 입력창이 가려지지 않게
+const vv = window.visualViewport;
+if (vv && !isHost) vv.addEventListener('resize', () => { $('app').style.setProperty('--vh', vv.height + 'px'); window.scrollTo(0, 0); });

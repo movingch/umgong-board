@@ -1,0 +1,119 @@
+-- 송년 카운트다운: 표는 비공개 스키마에 두고, 아래 함수로만 읽고 쓴다.
+create extension if not exists pgcrypto with schema extensions;
+create schema if not exists ny;
+revoke all on schema ny from public;
+
+create table ny.config (id int primary key default 1 check (id = 1), pass_hash text not null);
+create table ny.room (id int primary key default 1 check (id = 1), state jsonb not null, updated_at timestamptz not null default now());
+create table ny.messages (
+  id bigint generated always as identity primary key,
+  device text not null, nick text not null, body text not null,
+  host boolean not null default false,
+  removed_at timestamptz, created_at timestamptz not null default now());
+create index messages_live on ny.messages (id desc) where removed_at is null;
+create index messages_removed on ny.messages (removed_at desc) where removed_at is not null;
+create index messages_device on ny.messages (device, id desc);
+create table ny.people (device text primary key, nick text not null, seen timestamptz not null default now(), blocked boolean not null default false);
+create index people_seen on ny.people (seen);
+alter table ny.config enable row level security;
+alter table ny.room enable row level security;
+alter table ny.messages enable row level security;
+alter table ny.people enable row level security;
+
+insert into ny.room (state) values ('{"scene":"wait","chatOpen":true,"list":[],"notice":"","video":null,"count":null}');
+
+create or replace function ny.ms(t timestamptz) returns bigint language sql immutable set search_path = '' as
+$$ select (extract(epoch from t) * 1000)::bigint $$;
+
+create or replace function public.ny_feed() returns jsonb language sql volatile security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'state', (select state from ny.room where id = 1),
+    'online', (select count(*) from ny.people where seen > now() - interval '75 seconds'),
+    'msgs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'n', m.nick, 'b', m.body, 'h', m.host, 't', ny.ms(m.created_at)) order by m.id)
+             from (select * from ny.messages where removed_at is null order by id desc limit 80) m), '[]'),
+    'gone', coalesce((select jsonb_agg(g.id) from (select id from ny.messages where removed_at is not null order by removed_at desc limit 80) g), '[]'),
+    'cleared', coalesce((select (state->>'cleared')::bigint from ny.room where id = 1), 0))
+$$;
+
+create or replace function public.ny_ping(p_device text, p_nick text) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if length(p_device) not between 16 and 64 or length(btrim(p_nick)) not between 1 and 12 then return; end if;
+  insert into ny.people (device, nick) values (p_device, btrim(p_nick))
+  on conflict (device) do update set nick = excluded.nick, seen = now();
+end $$;
+
+create or replace function public.ny_say(p_device text, p_nick text, p_body text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare v_id bigint; v_nick text := btrim(p_nick); v_body text := btrim(p_body);
+begin
+  if length(p_device) not between 16 and 64 or length(v_nick) not between 1 and 12 then return '{"error":"name"}'; end if;
+  if length(v_body) not between 1 and 200 then return '{"error":"length"}'; end if;
+  if not (select (state->>'chatOpen')::boolean from ny.room where id = 1) then return '{"error":"closed"}'; end if;
+  if exists (select 1 from ny.people where device = p_device and blocked) then return '{"error":"blocked"}'; end if;
+  if (select count(*) from ny.messages where device = p_device and created_at > now() - interval '5 seconds') >= 5 then return '{"error":"fast"}'; end if;
+  insert into ny.messages (device, nick, body) values (p_device, v_nick, v_body) returning id into v_id;
+  return jsonb_build_object('id', v_id);
+end $$;
+
+create or replace function public.ny_host(p_pass text, p_action text, p jsonb default '{}') returns jsonb language plpgsql security definer set search_path = '' as $$
+declare s jsonb; t bigint := ny.ms(clock_timestamp()); v jsonb; c jsonb; v_dev text; r jsonb;
+begin
+  if not exists (select 1 from ny.config where pass_hash = extensions.crypt(p_pass, pass_hash)) then return '{"error":"pass"}'; end if;
+  if p_action = 'auth' then return '{"ok":true}'; end if;
+
+  if p_action = 'say' then
+    if length(btrim(p->>'body')) not between 1 and 300 then return '{"error":"length"}'; end if;
+    insert into ny.messages (device, nick, body, host) values ('host', left(coalesce(nullif(btrim(p->>'nick'), ''), '진행자'), 12), btrim(p->>'body'), true);
+    return '{"ok":true}';
+  elsif p_action = 'remove' then
+    update ny.messages set removed_at = now() where id = (p->>'id')::bigint and removed_at is null;
+    return '{"ok":true}';
+  elsif p_action = 'block' then
+    select device into v_dev from ny.messages where id = (p->>'id')::bigint and not host;
+    if v_dev is null then return '{"error":"none"}'; end if;
+    insert into ny.people (device, nick, blocked) select v_dev, nick, true from ny.messages where id = (p->>'id')::bigint
+      on conflict (device) do update set blocked = true;
+    update ny.messages set removed_at = now() where device = v_dev and removed_at is null;
+    return '{"ok":true}';
+  elsif p_action = 'people' then
+    select coalesce(jsonb_agg(jsonb_build_object('k', md5(device), 'n', nick, 'on', seen > now() - interval '75 seconds', 'x', blocked) order by blocked desc, nick), '[]')
+      into r from ny.people where blocked or seen > now() - interval '75 seconds';
+    return jsonb_build_object('people', r);
+  elsif p_action = 'unblock' then
+    update ny.people set blocked = false where md5(device) = p->>'k';
+    return '{"ok":true}';
+  end if;
+
+  select state into s from ny.room where id = 1 for update;
+  c := s->'count';
+  if p_action = 'clear' then
+    update ny.messages set removed_at = now() where removed_at is null;
+    s := s || jsonb_build_object('cleared', (select coalesce(max(id), 0) from ny.messages));
+  elsif p_action = 'list' then s := s || jsonb_build_object('list', p->'list');
+  elsif p_action = 'chat' then s := s || jsonb_build_object('chatOpen', (p->>'open')::boolean);
+  elsif p_action = 'count' then
+    -- until: 끝나는 시각(ms), 없으면 5초 뒤 모두 함께 시작
+    s := s || jsonb_build_object('count', jsonb_build_object('seconds', (p->>'seconds')::int,
+      'start', coalesce((p->>'until')::bigint - (p->>'seconds')::bigint * 1000, t + 5000)));
+  elsif p_action = 'uncount' then s := s || '{"count":null}';
+  elsif p_action = 'play' then
+    s := s || jsonb_build_object('scene', 'video', 'video', (p->'video') || jsonb_build_object('n', t, 'playing', true, 'pos', 0, 'at', t + 1500));
+  elsif p_action = 'transport' then
+    v := s->'video';
+    if v is null or v = 'null' then return '{"error":"none"}'; end if;
+    s := s || jsonb_build_object('video', v || jsonb_build_object('playing', (p->>'playing')::boolean, 'pos', greatest(0, (p->>'pos')::numeric), 'at', t));
+  elsif p_action = 'scene' then
+    s := s || jsonb_build_object('scene', p->>'scene');
+    if p ? 'notice' then s := s || jsonb_build_object('notice', left(p->>'notice', 300)); end if;
+    if p->>'scene' <> 'video' then s := s || '{"video":null}'; end if;
+  else return '{"error":"action"}';
+  end if;
+  -- 끝난 카운트다운은 다음 화면으로 넘어갈 때 치운다
+  if p_action in ('play', 'scene') and jsonb_typeof(c) = 'object' and (c->>'start')::bigint + (c->>'seconds')::bigint * 1000 <= t then
+    s := s || '{"count":null}';
+  end if;
+  update ny.room set state = s, updated_at = now() where id = 1;
+  return jsonb_build_object('ok', true, 'state', s);
+end $$;
+
+revoke all on function public.ny_feed(), public.ny_ping(text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) from public;
+grant execute on function public.ny_feed(), public.ny_ping(text,text), public.ny_say(text,text,text), public.ny_host(text,text,jsonb) to anon;
