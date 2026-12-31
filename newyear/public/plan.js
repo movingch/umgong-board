@@ -143,11 +143,14 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     const day = +begin.value.slice(0, 2) >= 12 ? '2026-12-31' : '2027-01-01';
     edit((_, p) => { p.start = Date.parse(`${day}T${begin.value}:00+09:00`); again(p); delete p.gap; }, '시작 시각을 바꿨어요.');
   } });
-  const self = btn('자동 시작', () => {
+  const self = btn('끄기', () => {
     const on = !!planOf(s).auto, from = startOf(s);
+    if (on && !confirm(`자동 시작을 끌까요? 끄면 ${clockOf(from)}이 되어도 시작하지 않아요.`)) return;
     if (!on && now() > from - 3000) return toast('시작 시각이 이미 지났어요. 전체 플레이를 눌러 주세요.');
     edit((_, p) => { if (on) delete p.auto; else p.auto = true; }, on ? '자동 시작을 껐어요. 전체 플레이를 직접 눌러 주세요.' : `${clockOf(from)}에 저절로 시작해요.`);
   });
+  // 켜짐과 꺼짐을 한눈에 알아보는 띠. 끄는 단추는 따로 작게 두고 한 번 더 묻는다
+  const autoText = h('b', { className: 'num' }), autoLeft = h('span', { className: 'num' }), autoBar = h('div', { className: 'autobar' }, h('i'), autoText, autoLeft, self);
   // 카운트다운 앞 간격을 정하면 시작 시각은 저절로 셈한다. 영상이 끝까지 나오도록 적어도 10초는 둔다
   const again = (p) => { delete p.now; delete p.at; delete p.began; };
   const part = (max, name) => { const e = h('input', { type: 'number', min: 0, max, inputMode: 'numeric', onfocus: () => e.select(), onkeydown: (k) => { if (k.key === 'Enter') e.blur(); } }); e.setAttribute('aria-label', `카운트다운 앞 간격 ${name}`); return e; };
@@ -320,10 +323,14 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     spare.classList.toggle('late', x !== null && x < 0);
     spare.textContent = x === null ? `마지막 순서가 ${clockOf(sch.end)}에 끝나요.` : x < 0 ? `순서가 카운트다운보다 ${said(x)} 길어요. 시작을 당기거나 순서를 빼 주세요.` : `카운트다운까지 ${said(x)} 여유가 있어요.`;
     const ready = armed(s) && t < plan.start;
-    self.hidden = simOn || !plan.items.length; self.textContent = plan.auto ? '✓ 자동 시작' : '자동 시작'; self.setAttribute('aria-pressed', !!plan.auto);
+    autoBar.hidden = simOn || !plan.items.length || t >= plan.start || t >= from; autoBar.classList.toggle('on', ready);
+    if (!autoBar.hidden) {
+      autoText.textContent = ready ? `자동 시작 켜짐 · ${clockOf(plan.start)}에 저절로 시작해요` : '자동 시작 꺼짐 · 직접 눌러야 시작해요';
+      autoLeft.textContent = ready ? `${said((plan.start - t) / 1000)} 남음` : ''; self.textContent = ready ? '끄기' : '자동 시작 켜기';
+    }
     // 영상 길이나 카운트다운 길이가 바뀌어 시작 시각이 달라졌으면 저장된 시각도 맞춘다
     if (ready && auto && !simOn && Math.abs(from - plan.start) > 1 && t < plan.start - 3000 && Date.now() - fixed > 5000) { fixed = Date.now(); edit(() => {}); }
-    if (ready && x !== null && x >= 0 && !(raw.run && !w.end && !w.hold)) spare.textContent = `${clockOf(plan.start)}에 저절로 시작해요. 앞 순서가 끝나고 카운트다운까지 ${said(x)} 남아요.`;
+    if (ready && x !== null && x >= 0 && !(raw.run && !w.end && !w.hold)) spare.textContent = `앞 순서가 끝나고 카운트다운까지 ${said(x)} 남아요.`;
     else if (auto && x !== null && !raw.run && t < from) spare.textContent = `${clockOf(from)}에 전체 플레이를 누르면 카운트다운 ${said(plan.gap)} 전에 앞 순서가 모두 끝나요.`;
     else if (auto && x >= 0 && !raw.run && t < NEW_YEAR && sch.out.every((r) => r.state === 'wait')) { spare.classList.add('late'); spare.textContent = `시작할 시각이 ${said((t - from) / 1000)} 지났어요. 지금 시작하면 간격이 ${said(x)}예요.`; }
     // 전체 플레이가 아니면 예약이 없을 때 0시에 아무 일도 일어나지 않는다
@@ -343,7 +350,7 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     // 본 순서 시각이 다가오면 시뮬레이션을 스스로 끝낸다
     if (simOn && rehearsal.real() > startOf(rehearsal.saved()) - 60e3 && rehearsal.real() < NEW_YEAR + 1800e3) { rehearsal.stop(); toast('본 순서 시작이 가까워 시뮬레이션을 끝냈어요.'); }
   }
-  const el = h('section', { id: 'plan' }, h('div', { className: 'row deckbar' }, h('h2', { textContent: '오늘 순서' }), all, rest, sim, skip, h('div', { className: 'row times' }, h('label', { className: 'row hint' }, '시작 시각', begin), self, gapRow)), note,
+  const el = h('section', { id: 'plan' }, h('div', { className: 'row deckbar' }, h('h2', { textContent: '오늘 순서' }), all, rest, sim, skip, h('div', { className: 'row times' }, h('label', { className: 'row hint' }, '시작 시각', begin), gapRow)), autoBar, note,
     track, h('div', { className: 'row under' }, tools, info, spare), h('div', { className: 'row under' }, free, adds, holds), h('p', { className: 'hint', textContent: '칸을 한 번 누르면 고르고, 두 번 누르면 바로 시작해요. 잡아서 옆으로 끌면 순서가 바뀌어요. 위의 막대를 끌면 진행 위치가 옮겨지고 참여자 화면도 함께 움직여요.' }));
   return { el, mark, draw, chain, at, seek, toggle, state(next, saved) { s = next; raw = saved; draw(now(), true); } };
 }

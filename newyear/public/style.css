@@ -377,3 +377,10 @@ body { overscroll-behavior: none; }
 #app.noted #wait { padding-bottom: 23cqh; gap: 3cqh; }
 #app.noted #eve { font-size: min(5.6cqw, 10cqh); }
 #app.noted #sound { bottom: 30%; }
+
+/* 자동 시작이 켜졌는지 보여 주는 띠 */
+.autobar { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; margin: 8px 0 2px; padding: 7px 8px 7px 14px; border-radius: 10px; background: #fbe0d8; color: #7d2408; border: 2px solid #d9582f; }
+.autobar i { width: 14px; height: 14px; border-radius: 50%; border: 3px solid currentColor; flex: none; }
+.autobar b { font-size: 17px; } .autobar button { margin-left: auto; }
+.autobar.on { background: #d9f2e0; color: #0c5128; border-color: #1f9d52; }
+.autobar.on i { background: #1f9d52; border-color: #1f9d52; box-shadow: 0 0 0 4px rgb(31 157 82 / .25); }
