@@ -35,10 +35,16 @@ export function runAt(s, t) {
   return { end: true, i, a };
 }
 
+/** 카운트다운 바로 다음에 나올 영상 */
+export function firstAfter(s) {
+  const { items } = planOf(s), k = items.findIndex((x) => x.kind === 'count'), y = k >= 0 && items.slice(k + 1).find((x) => x.kind !== 'free');
+  return y?.kind === 'file' && fileOf(s, y) ? y.src : null;
+}
+
 export function runView(s, t, failed) {
   const w = runAt(s, t), { x } = w, still = { ...s, auto: true, video: null };
-  if (!x) return w.cheer || t >= NEW_YEAR || (s.count && t >= endOf(s.count)) ? { ...still, auto: false, scene: 'happy' } : { ...still, scene: 'wait' };
-  const { items } = planOf(s), up = items.slice(w.i + 1).find((y) => y.kind !== 'free'), next = up?.kind === 'file' ? up.src : null;
+  if (!x) return w.cheer || t >= NEW_YEAR || (s.count && t >= endOf(s.count)) ? { ...still, auto: false, scene: 'happy', up: w.cheer ? firstAfter(s) : null } : { ...still, scene: 'wait', up: w.hold ? firstAfter(s) : null };
+  const { items } = planOf(s), up = items.slice(w.i + 1).find((y) => y.kind !== 'free' && y.kind !== 'count'), next = up?.kind === 'file' ? up.src : null;
   // 재생 중에는 시작 시각만, 멈춘 동안에는 멈춘 위치만 넘겨 그리는 값이 매번 바뀌지 않게 한다
   const at = w.playing ? { off: 0, at: Math.round(w.a), playing: true } : { off: s.run.off, at: s.run.at, playing: false };
   if (x.kind === 'news') return showView({ ...still, show: at, up: next }, t, failed);

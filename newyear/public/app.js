@@ -2,7 +2,7 @@ import { player } from './player.js';
 import { fireworks, tick, chord, unlock, audio } from './fx.js';
 import { sound, loadSound, rush } from './music.js';
 import { showView, elapsed } from './show.js';
-import { runView, CHEER, GAP, NEW_YEAR } from './run.js';
+import { runView, firstAfter, CHEER, GAP, NEW_YEAR } from './run.js';
 import { mountReel } from './news-reel.js';
 import { pickPhoto, doodle, picture } from './pic.js';
 import { crowd } from './crowd.js';
@@ -38,16 +38,26 @@ export async function post(path, body) {
 }
 
 /* 서버 시계 맞추기: 왕복이 가장 짧았던 표본을 쓴다 */
+let clockRtt = Infinity, drift = Date.now() - performance.now(), clockAt = 0;
 async function syncClock() {
-  let best = Infinity;
+  let best = Infinity, to = 0;
+  clockAt = Date.now();
   for (let i = 0; i < 5; i++) {
     try {
-      const a = performance.now();
-      const { now: t } = await (await fetch('/api/time', { cache: 'no-store' })).json();
+      const a = performance.now(), skew = Date.now() - a;
+      const { now: t } = await (await fetch('/api/time', { cache: 'no-store', signal: AbortSignal.timeout(4000) })).json();
       const rtt = performance.now() - a;
-      if (rtt < best) { best = rtt; offset = t + rtt / 2 - Date.now(); }
+      if (rtt < best) { best = rtt; to = t + rtt / 2 - Date.now(); drift = skew; }
+      if (clockRtt === Infinity) offset = to;                    // 처음에는 하나라도 받는 대로 쓴다
     } catch {}
   }
+  if (best === Infinity) return;
+  // 이번 측정의 오차 안이면 더 정확했던 값을 그대로 둔다. 느린 인터넷에서 숫자가 흔들리지 않게
+  if (best < clockRtt || Math.abs(to - offset) > best / 2 + 20) { offset = to; clockRtt = best; }
+}
+// 보는 중에 휴대폰 시계가 바뀌면 바로 다시 맞춘다
+function watchClock() {
+  if (Math.abs(Date.now() - performance.now() - drift) > 250 && Math.abs(Date.now() - clockAt) > 3000) { clockRtt = Infinity; syncClock().then(() => stagePlayer.resync()); }
 }
 
 /* 채팅 */
@@ -187,6 +197,9 @@ function follow(v, at, t, tag) {
 }
 const failed = new Set();
 function view(t) {
+  // 순서가 길어져 0시와 겹치면 나오던 영상을 멈춰, 카운트다운 음악과 소리가 섞이지 않게 한다
+  const z = state.count;
+  if (z && t >= z.start - 5000 && t < z.start + z.seconds * 1000) return { ...state, auto: true, scene: 'wait', video: null, up: firstAfter(state) };
   if (state.run) return runView(state, t, failed);
   const c = state.count, a = state.after;
   if (!c || t < c.start + c.seconds * 1000) {
@@ -208,13 +221,15 @@ let shownVideo;
 function draw() {
   if (!state) return;
   const t = now(), c = state.count, s = view(t);
-  const vkey = JSON.stringify([s.scene, s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended, s.scene]]);
+  // 0시에 바로 나올 영상은 기다리는 동안 미리 받아 둔다
+  const up = s.up || s.video?.next?.src || state.after?.src || (t > NEW_YEAR - 600e3 && firstAfter(state)) || null;
+  const vkey = JSON.stringify([up, s.scene, s.scene === 'video' ? s.video : null, s.showing && [s.card, s.ended, s.scene]]);
   if (vkey !== shownVideo) {
     shownVideo = vkey;
     drawDeck(s);
     $('app').classList.toggle('film', !!s.showing); people.fit();
     stagePlayer.set(s.scene === 'video' ? s.video : null);
-    stagePlayer.next(s.up || s.video?.next?.src || state.after?.src);
+    stagePlayer.next(up);
     $('app').classList.toggle('upright', s.scene === 'video' && !!s.video?.tall);
     host?.state(s, state);
   }
@@ -385,7 +400,7 @@ $('enter-form').onsubmit = async (e) => {
   dlg.close(); $('app').inert = false;
   ping(); setInterval(ping, 30000);
   setInterval(syncClock, 5 * 60000);
-  setInterval(draw, 100); awake();
+  setInterval(() => { watchClock(); draw(); }, 100); awake();
   poll();
 };
 // 보고 있는 동안 휴대폰 화면이 꺼지지 않게

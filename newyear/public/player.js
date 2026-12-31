@@ -23,7 +23,7 @@ function silence() {
 
 export function player(box, soundBtn, now, onFail) {
   // yt는 한 번 만들면 계속 쓴다. 새로 만들면 휴대폰에서 켜 둔 소리가 다시 꺼지기 때문이다.
-  let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false, lead = 0, tight = 0, moved = false, vol = 100;
+  let v = null, key = null, yt = null, frame = null, ready = false, media = null, stuck = 0, forced = false, alt = -1, sought = 0, making = false, lead = 0, tight = 0, moved = false, vol = 100, soon;
   const src = () => alt < 0 ? v.src : v.alts[alt].id;
   const shift = () => alt < 0 || !v.alts ? 0 : v.alts[alt].start - v.start;
   const target = () => Math.max(0, v.pos + shift() + (v.playing ? Math.max(0, now() - v.at) / 1000 : 0));
@@ -91,7 +91,8 @@ export function player(box, soundBtn, now, onFail) {
       soundBtn.hidden = true;
       return;
     }
-    if (!v.live && now() < v.at) return;
+    // 조금 뒤에 시작할 영상은 그 순간에 맞춰 튼다
+    if (!v.live && now() < v.at) { clearTimeout(soon); soon = setTimeout(sync, Math.min(v.at - now() + 5, 5000)); return; }
     if (get.playing()) {
       stuck = 0;
       // 느린 인터넷에서 계속 되감기지 않도록 4초에 한 번만 맞춘다. 옮기는 데 걸린 시간(lead)만큼 다음에는 앞질러 간다

@@ -65,17 +65,20 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
   const items = () => planOf(s).items, countAt = () => items().findIndex((x) => x.kind === 'count');
   const passed = (t = now()) => s.count ? t >= s.count.start + s.count.seconds * 1000 : t >= NEW_YEAR;
 
+  // 0시보다 한참 전에 끝난 카운트다운은 연습이다
+  const drill = (t = now()) => !!s.count && t < NEW_YEAR - 60e3 && t >= s.count.start + s.count.seconds * 1000;
+
   /* 전체 플레이 */
   async function toggle() {
     const w = at();
     if (w.x) return seek(w.x.id, w.e, !w.playing);
     if (w.hold) return act('scene', { scene: 'wait' }, '전체 플레이를 끝냈어요.');
-    const l = items(), k = countAt(), first = passed() && k >= 0 ? l[k + 1] : l.find((x) => x.kind !== 'count') || l[0], from = cursor || (first && { id: first.id, off: 0 });
+    const l = items(), k = countAt(), over = passed() && !drill(), first = over && k >= 0 ? l[k + 1] : l.find((x) => x.kind !== 'count') || l[0], from = cursor || (first && { id: first.id, off: 0 });
     if (!from) return toast('순서를 먼저 넣어 주세요.');
-    if (!passed() && k >= 0 && !(s.count?.start > now()) && now() < NEW_YEAR - countLen() * 1000 - 5000) await act('count', { seconds: countLen(), until: NEW_YEAR });
+    if (!over && k >= 0 && !(s.count?.start > now()) && now() < NEW_YEAR - countLen() * 1000 - 5000) await act('count', { seconds: countLen(), until: NEW_YEAR });
     cursor = null;
     await seek(from.id, from.off);
-    if (!rehearsal.on()) toast(passed() ? '전체 플레이를 시작했어요.' : '전체 플레이를 시작했어요. 카운트다운은 0시에 맞춰 저절로 시작해요.');
+    if (!rehearsal.on()) toast(over ? '전체 플레이를 시작했어요.' : '전체 플레이를 시작했어요. 카운트다운은 0시에 맞춰 저절로 시작해요.');
   }
   /* 시간표의 한 곳으로 옮기기. i 번째 순서의 off 초, wait 는 카운트다운을 기다리는 '여유' 칸 */
   async function go(i, off, wait) {
@@ -280,6 +283,10 @@ export function timeline({ act, now, rehearsal, toast, videoTime, newsButtons, p
     if (!gap.hidden) { gap.style.flexGrow = Math.min(room, 240); gap.lastChild.textContent = said(Math.max(1, x)); }
     spare.classList.toggle('late', x !== null && x < 0);
     spare.textContent = x === null ? `마지막 순서가 ${clockOf(sch.end)}에 끝나요.` : x < 0 ? `순서가 카운트다운보다 ${said(x)} 길어요. 시작을 당기거나 순서를 빼 주세요.` : `카운트다운까지 ${said(x)} 여유가 있어요.`;
+    // 전체 플레이가 아니면 예약이 없을 때 0시에 아무 일도 일어나지 않는다
+    if (!simOn && countAt() >= 0 && t > NEW_YEAR - 3600e3 && t < NEW_YEAR && !(s.count && s.count.start + s.count.seconds * 1000 > t)) {
+      spare.classList.add('late'); spare.textContent = "0시 카운트다운이 예약되어 있지 않아요. 아래에서 '0시에 맞춰 예약'을 눌러 주세요.";
+    }
     const live = raw.run && !w.end;
     all.textContent = !live ? '▶ 전체 플레이' : w.x ? w.playing ? '❚❚ 멈춤' : '▶ 이어서 플레이' : '전체 플레이 끝내기';
     all.hidden = !!w.cheer; sim.textContent = simOn ? '시뮬레이션 끝내기' : '가상 시뮬레이션'; skip.hidden = !simOn || !!w.end || !!w.cheer;
